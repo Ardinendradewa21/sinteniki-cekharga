@@ -109,17 +109,39 @@ export function decideTurn({
   return userTurns >= 2 ? "search" : "ask";
 }
 
+/** Teks chip merek. Dibaca kembali oleh `brandChipRequest`, bukan ditebak model. */
+export function brandChipText(brand: string): string {
+  return `Harus merek ${brand}`;
+}
+
+/** Merek dari chip "Harus merek X" (persis teks chip); null bila bukan chip merek. */
+export function brandChipRequest(text: string): string | null {
+  const match = /^harus merek\s+(.{2,40})$/i.exec(text.trim());
+  return match ? match[1]!.trim() : null;
+}
+
+/** Chip merek paling banyak dua, supaya chip budget tetap ada. */
+const BRAND_CHIPS = 2;
+
 /**
  * Pilihan cepat setelah hasil tampil: penyempurnaan yang paling sering
  * dibutuhkan dan belum dipakai. Ditulis sebagai ucapan pengguna karena chip
  * terkirim sebagai pesannya.
+ *
+ * `brandOptions`: merek yang punya kandidat layak (paling banyak pilihan
+ * dulu). Bila pengguna belum menyebut merek, dua di antaranya ditawarkan
+ * sebagai chip "Harus merek …" (keputusan PO 23 November 2026).
  */
-export function refinementSuggestions(collected: Collected): string[] {
+export function refinementSuggestions(collected: Collected, brandOptions: readonly string[] = []): string[] {
   const out: string[] = [];
+  const brandChips = collected.brands.length === 0 ? brandOptions.slice(0, BRAND_CHIPS).map(brandChipText) : [];
+  out.push(...brandChips);
   // Tanpa budget, hasil diurutkan dari kecocokan saja; budget ditawarkan,
-  // bukan ditanyakan.
+  // bukan ditanyakan. Bila ada chip merek, chip budget terendah dilewati
+  // karena kelas termurah sering tidak layak untuk kebutuhan yang disebut.
   if (collected.budgetIdr === null) {
-    out.push("Budget sekitar 2 juta", "Budget sekitar 3,5 juta", "Budget sekitar 6 juta");
+    if (brandChips.length === 0) out.push("Budget sekitar 2 juta");
+    out.push("Budget sekitar 3,5 juta", "Budget sekitar 6 juta");
   }
   if (collected.budgetIdr !== null) out.push("Yang lebih murah");
   if (collected.budgetIdr !== null && collected.budgetIsHard !== true) {

@@ -11,12 +11,12 @@ import { collectedSchema } from "@/lib/assistant/ai/collected-schema";
 import { clientIp } from "@/lib/rate-limit";
 import { recommend } from "@/lib/assistant/recommend";
 import { parseNeeds } from "@/lib/assistant/needs";
-import { toResultView } from "@/lib/assistant/results";
+import { RESULT_LIMITS, toResultView } from "@/lib/assistant/results";
 import { guardRequirements, mergeHints, readHints } from "@/lib/assistant/hints";
-import { compareRequest, decideTurn, nextFocus, refinementSuggestions } from "@/lib/assistant/dialog-policy";
+import { brandChipRequest, compareRequest, decideTurn, nextFocus, refinementSuggestions } from "@/lib/assistant/dialog-policy";
 import { specQuestionFallback } from "@/lib/assistant/spec-fallback";
 import { fallbackResultReply, writeProductReply, writeResultReply } from "@/lib/assistant/ai/writer";
-import { spreadAcrossPriceBands } from "@/lib/assistant/price-bands";
+import { arrangeWithoutBudget } from "@/lib/assistant/price-bands";
 import { findProductMentions } from "@/lib/assistant/product-mentions";
 import { productFacts } from "@/lib/assistant/product-facts";
 import { checkReply, readAmounts } from "@/lib/assistant/reply-validator";
@@ -160,7 +160,20 @@ export async function sendChatMessage(
     return { ...prev, messages: withUser, suggestions: [], error: turn.reason, retryText: text };
   }
 
-  const collected = mergeHints(guardRequirements(prev.collected.requirements, turn.collected, text), hints);
+  const merged = mergeHints(guardRequirements(prev.collected.requirements, turn.collected, text), hints);
+  // Chip "Harus merek X" dibaca kode, bukan diserahkan ke tebakan model.
+  const chipBrand = brandChipRequest(text);
+  const chipBrandKnown = chipBrand
+    ? catalog.products.find((product) => product.brand.toLowerCase() === chipBrand.toLowerCase())?.brand
+    : undefined;
+  const collected = chipBrandKnown
+    ? {
+        ...merged,
+        brands: [chipBrandKnown],
+        brandsOnly: true,
+        avoidBrands: merged.avoidBrands.filter((brand) => brand.toLowerCase() !== chipBrandKnown.toLowerCase()),
+      }
+    : merged;
   const userTurns = withUser.filter((message) => message.role === "user").length;
   // Produk dikenali dari kalimat pengguna, lalu dari nama yang ditangkap model
   // (salah ketik ringan). Keduanya dicocokkan ke katalog terbit oleh kode.
@@ -324,7 +337,12 @@ async function writeResultTurn(
     reply: written?.reply ?? fallbackResultReply(result),
     compareHref,
     // Saran dari penulis (spesifik ke hasil) dulu, lalu penyempurnaan dari kode.
-    suggestions: [...new Set([...(written?.followUps ?? []).slice(0, 2), ...refinementSuggestions(collected)])].slice(0, 4),
+    // Bila chip merek ditawarkan, saran penulis cukup satu supaya chip merek muat.
+    suggestions: (() => {
+      const refinements = refinementSuggestions(collected, result.brandOptions ?? []);
+      const writerSlots = refinements.some((chip) => brandChipRequest(chip)) ? 1 : 2;
+      return [...new Set([...(written?.followUps ?? []).slice(0, writerSlots), ...refinements])].slice(0, 4);
+    })(),
   };
 }
 
@@ -426,11 +444,22 @@ async function cariKandidat(collected: ChatState["collected"], now: Date) {
   });
 
   const found = await recommend(now, needs);
-  // Tanpa budget: satu kandidat per kelas harga dulu, bukan ponsel termahal
-  // yang paling cocok di atas (VD-08). Prioritas "harga" sudah murah dulu.
-  const spread =
-    needs.budgetIdr === null && !needs.priorities.includes("harga")
-      ? { ...found, matches: spreadAcrossPriceBands(found.matches, (c) => (c.price.status === "unavailable" ? null : c.price.priceIdr)) }
-      : found;
-  return toResultView(spread, needs);
+  // Tanpa budget: satu kandidat layak per kelas harga dulu, bukan ponsel
+  // termahal yang paling cocok di atas (VD-08), dengan kelayakan minimum,
+  // rentang wajar, dan batas per merek (perbaikan 23 November 2026).
+  // Prioritas "harga" sudah murah dulu, jadi tidak disusun ulang.
+  if (needs.budgetIdr !== null || needs.priorities.includes("harga")) return toResultView(found, needs);
+  const arranged = arrangeWithoutBudget(found.matches, {
+    activities: needs.activities,
+    priceOf: (candidate) => (candidate.price.status === "unavailable" ? null : candidate.price.priceIdr),
+    profileOf: (candidate) => candidate.profile,
+    brandOf: (candidate) => candidate.brand,
+    brandLimit: !needs.brandsOnly,
+  });
+  const view = toResultView(
+    { ...found, matches: arranged.ordered, notes: [...found.notes, ...arranged.notes] },
+    needs,
+    arranged.frontCount > 0 ? arranged.frontCount : RESULT_LIMITS.matches
+  );
+  return { ...view, brandOptions: arranged.brandOptions };
 }
