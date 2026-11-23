@@ -118,7 +118,9 @@ export function AssistantResults({
               : `${count(result.matches.length, totals.matches)} kandidat yang memenuhi syaratmu`}
           </h2>
           <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
-            Urutan di bawah mengikuti prioritasmu, bukan peringkat kualitas.
+            {result.eligibleBands !== undefined
+              ? "Satu HP per kelas harga, dari yang paling terjangkau. Ini bukan peringkat kualitas."
+              : "Urutan di bawah mengikuti prioritasmu, bukan peringkat kualitas."}
           </p>
           <CardList candidates={result.matches} now={now} numberOf={numberOf} compact={compact} />
         </section>

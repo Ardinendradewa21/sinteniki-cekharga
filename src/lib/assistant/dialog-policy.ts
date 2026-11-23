@@ -123,6 +123,13 @@ export function brandChipRequest(text: string): string | null {
 /** Chip merek paling banyak dua, supaya chip budget tetap ada. */
 const BRAND_CHIPS = 2;
 
+/** Chip budget per kelas harga (indeks `PRICE_BAND_LIMITS` di price-bands.ts). */
+const BUDGET_CHIPS = [
+  { band: 0, text: "Budget sekitar 2 juta" },
+  { band: 1, text: "Budget sekitar 3,5 juta" },
+  { band: 2, text: "Budget sekitar 6 juta" },
+] as const;
+
 /**
  * Pilihan cepat setelah hasil tampil: penyempurnaan yang paling sering
  * dibutuhkan dan belum dipakai. Ditulis sebagai ucapan pengguna karena chip
@@ -131,17 +138,26 @@ const BRAND_CHIPS = 2;
  * `brandOptions`: merek yang punya kandidat layak (paling banyak pilihan
  * dulu). Bila pengguna belum menyebut merek, dua di antaranya ditawarkan
  * sebagai chip "Harus merek …" (keputusan PO 23 November 2026).
+ *
+ * `eligibleBands`: kelas harga yang punya HP layak (`arrangeWithoutBudget`).
+ * Bila diisi, chip budget hanya untuk kelas itu, jadi "Budget sekitar 2 juta"
+ * tidak ditawarkan untuk kerja atau game yang kelas termurahnya tidak layak.
  */
-export function refinementSuggestions(collected: Collected, brandOptions: readonly string[] = []): string[] {
+export function refinementSuggestions(
+  collected: Collected,
+  brandOptions: readonly string[] = [],
+  eligibleBands?: readonly number[]
+): string[] {
   const out: string[] = [];
   const brandChips = collected.brands.length === 0 ? brandOptions.slice(0, BRAND_CHIPS).map(brandChipText) : [];
   out.push(...brandChips);
-  // Tanpa budget, hasil diurutkan dari kecocokan saja; budget ditawarkan,
-  // bukan ditanyakan. Bila ada chip merek, chip budget terendah dilewati
-  // karena kelas termurah sering tidak layak untuk kebutuhan yang disebut.
+  // Tanpa budget, budget ditawarkan, bukan ditanyakan.
   if (collected.budgetIdr === null) {
-    if (brandChips.length === 0) out.push("Budget sekitar 2 juta");
-    out.push("Budget sekitar 3,5 juta", "Budget sekitar 6 juta");
+    out.push(
+      ...BUDGET_CHIPS.filter((chip) => eligibleBands === undefined || eligibleBands.includes(chip.band)).map(
+        (chip) => chip.text
+      )
+    );
   }
   if (collected.budgetIdr !== null) out.push("Yang lebih murah");
   if (collected.budgetIdr !== null && collected.budgetIsHard !== true) {

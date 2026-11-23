@@ -581,7 +581,7 @@ test("tanpa budget: tidak ada yang layak, tampilkan yang paling mendekati dan ka
 test("chip merek: dari merek kandidat layak, dibaca kembali oleh kode", () => {
   const result = arrange(["kerja"]);
   assert.equal(result.brandOptions[0], "Xiaomi", "merek dengan pilihan layak terbanyak dulu");
-  const chips = refinementSuggestions(EMPTY_COLLECTED, result.brandOptions);
+  const chips = refinementSuggestions(EMPTY_COLLECTED, result.brandOptions, result.eligibleBands);
   assert.deepEqual(chips.slice(0, 2), [brandChipText("Xiaomi"), brandChipText(result.brandOptions[1]!)]);
   assert.ok(chips.includes("Budget sekitar 3,5 juta"));
   assert.ok(!chips.includes("Budget sekitar 2 juta"));
@@ -590,6 +590,56 @@ test("chip merek: dari merek kandidat layak, dibaca kembali oleh kode", () => {
   assert.equal(brandChipRequest("hp samsung harus merek bagus ga"), null);
   // Merek sudah disebut: chip merek tidak ditawarkan lagi.
   assert.ok(!refinementSuggestions({ ...EMPTY_COLLECTED, brands: ["Samsung"] }, ["Xiaomi"]).some((chip) => brandChipRequest(chip)));
+});
+
+test("chip budget: hanya kelas harga yang punya HP layak, juga setelah memilih merek", () => {
+  assert.deepEqual(arrange(["kerja"]).eligibleBands, [1, 2, 3, 4]);
+  assert.deepEqual(arrange(["sosial-media"]).eligibleBands, [0, 1, 2], "rentang wajar ikut membatasi");
+  // Temuan 23 November 2026: setelah chip "Harus merek Samsung", chip
+  // "Budget sekitar 2 juta" muncul lagi untuk kerja.
+  const samsung = { ...EMPTY_COLLECTED, activities: ["kerja" as const], brands: ["Samsung"], brandsOnly: true };
+  const chips = refinementSuggestions(samsung, [], [1, 2]);
+  assert.ok(!chips.includes("Budget sekitar 2 juta"));
+  assert.ok(chips.includes("Budget sekitar 3,5 juta") && chips.includes("Budget sekitar 6 juta"));
+  // Tanpa data kelas (jalur budget atau prioritas harga): ketiga chip tetap ada.
+  assert.ok(refinementSuggestions(EMPTY_COLLECTED).includes("Budget sekitar 2 juta"));
+});
+
+test("garansi resmi: dari varian bertanda, penawaran situs resmi, atau kolom garansi", () => {
+  const data = catalog([
+    { brand: "Resmi", model: "Situs", region: null, price: { idr: 3_000_000, ageHours: 1 } },
+    { brand: "Kolom", model: "Garansi", region: null, price: { idr: 3_000_000, ageHours: 1 } },
+    { brand: "Inter", model: "Saja", region: null, price: { idr: 2_000_000, ageHours: 1 } },
+    { brand: "Bertanda", model: "Varian", price: { idr: 3_000_000, ageHours: 1 } },
+  ]);
+  data.stores.push({ id: "s-resmi", slug: "situs-resmi", name: "Situs resmi Resmi", kind: "official" });
+  data.offers[0]!.storeId = "s-resmi";
+  data.offers[1]!.warranty = "Garansi Resmi Indonesia";
+  data.offers[2]!.warranty = "Tanpa garansi resmi (internasional)";
+  // Situs resmi lebih mahal dari penjual inter di varian yang sama: harga
+  // yang dipakai harus dari penawaran resmi.
+  data.offers.push({ ...data.offers[0]!, id: "p0-inter", storeId: null, warranty: null, url: "https://example.com/inter" });
+  data.priceObservations.push({ id: "p0-inter-obs", offerId: "p0-inter", priceIdr: 2_500_000, observedAt: hoursAgo(1), origin: "manual" });
+
+  const result = recommendFromCatalog(data, NOW, needs({ requirements: ["garansi-resmi"] }));
+  assert.deepEqual(names(result.matches).sort(), ["Bertanda Varian", "Kolom Garansi", "Resmi Situs"]);
+  assert.ok(names(result.exclusions).includes("Inter Saja"), "\"Tanpa garansi resmi\" bukan garansi resmi");
+  const situs = result.matches.find((candidate) => candidate.brand === "Resmi")!;
+  assert.equal(situs.price.status === "available" ? situs.price.priceIdr : null, 3_000_000);
+  assert.ok(situs.reasons.some((reason) => /bergaransi resmi/.test(reason.text)));
+
+  const tanpaSyarat = recommendFromCatalog(data, NOW, needs()).matches.find((candidate) => candidate.brand === "Resmi")!;
+  assert.equal(tanpaSyarat.price.status === "available" ? tanpaSyarat.price.priceIdr : null, 2_500_000, "tanpa syarat tetap harga terendah");
+});
+
+import { buildScoreContext, featureScores } from "@/lib/assistant/scoring";
+
+test("skor memori (kerja): RAM dan penyimpanan, bukan RAM saja", () => {
+  const input = (storageGb: number) => ({ specs: BASE_SPECS, ramGb: 8, storageGb, priceIdr: 5_000_000, hasCameraReview: false });
+  const inputs = [input(128), input(512)];
+  const context = buildScoreContext(inputs);
+  const [kecil, besar] = inputs.map((entry) => featureScores(entry, context).memori);
+  assert.ok(besar! > kecil!, "RAM sama, penyimpanan lebih besar bernilai lebih tinggi");
 });
 
 import { hashNeeds, signWriteTicket, verifyWriteTicket, WRITE_TICKET_TTL_MS } from "@/lib/assistant/ai/write-ticket";

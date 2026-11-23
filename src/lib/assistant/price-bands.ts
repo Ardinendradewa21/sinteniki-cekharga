@@ -81,6 +81,12 @@ export type Arranged<T> = {
   notes: string[];
   /** Merek yang punya kandidat layak, paling banyak pilihannya dulu (untuk chip). */
   brandOptions: string[];
+  /**
+   * Kelas harga (indeks `PRICE_BAND_LIMITS`) yang punya minimal satu kandidat
+   * layak dan masih dalam rentang wajar, untuk chip budget. Chip "Budget
+   * sekitar 2 juta" tidak ditawarkan bila kelas itu tidak punya HP layak.
+   */
+  eligibleBands: number[];
 };
 
 export function arrangeWithoutBudget<T>(
@@ -169,10 +175,12 @@ export function arrangeWithoutBudget<T>(
   }
 
   const brandCounts = new Map<string, { name: string; count: number }>();
+  const bands = new Set<number>();
   for (const candidate of candidates) {
     if (floors.length > 0 && !eligible(candidate)) continue;
     const price = priceOf(candidate);
     if (price !== null && priceBand(price) > maxBand) continue;
+    if (price !== null) bands.add(priceBand(price));
     const name = brandOf(candidate);
     const entry = brandCounts.get(name.toLowerCase()) ?? { name, count: 0 };
     entry.count += 1;
@@ -187,5 +195,6 @@ export function arrangeWithoutBudget<T>(
     frontCount: front.length,
     notes,
     brandOptions,
+    eligibleBands: [...bands].sort((a, b) => a - b),
   };
 }

@@ -39,6 +39,11 @@ export type ResultView = {
   shareHref: string;
   /** Merek yang punya kandidat layak, untuk chip "Harus merek …" (jalur chat tanpa merek). */
   brandOptions?: string[];
+  /**
+   * Terisi bila kartu disusun per kelas harga (tanpa budget): kelas yang punya
+   * HP layak, untuk chip budget dan teks di atas kartu.
+   */
+  eligibleBands?: number[];
 };
 
 function buildCatalogHref(needs: UserNeeds): string {

@@ -339,7 +339,7 @@ async function writeResultTurn(
     // Saran dari penulis (spesifik ke hasil) dulu, lalu penyempurnaan dari kode.
     // Bila chip merek ditawarkan, saran penulis cukup satu supaya chip merek muat.
     suggestions: (() => {
-      const refinements = refinementSuggestions(collected, result.brandOptions ?? []);
+      const refinements = refinementSuggestions(collected, result.brandOptions ?? [], result.eligibleBands);
       const writerSlots = refinements.some((chip) => brandChipRequest(chip)) ? 1 : 2;
       return [...new Set([...(written?.followUps ?? []).slice(0, writerSlots), ...refinements])].slice(0, 4);
     })(),
@@ -461,5 +461,5 @@ async function cariKandidat(collected: ChatState["collected"], now: Date) {
     needs,
     arranged.frontCount > 0 ? arranged.frontCount : RESULT_LIMITS.matches
   );
-  return { ...view, brandOptions: arranged.brandOptions };
+  return { ...view, brandOptions: arranged.brandOptions, eligibleBands: arranged.eligibleBands };
 }
