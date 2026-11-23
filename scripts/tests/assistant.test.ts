@@ -490,22 +490,106 @@ test("statistik katalog (PB-30): harga segar dihitung per produk, tanpa angka pe
   assert.equal(stats.latestCheckAt, hoursAgo(2));
 });
 
-import { priceBand, spreadAcrossPriceBands } from "@/lib/assistant/price-bands";
+import { arrangeWithoutBudget, priceBand, type CandidateProfile } from "@/lib/assistant/price-bands";
+import { brandChipRequest, brandChipText } from "@/lib/assistant/dialog-policy";
 
-test("tanpa budget: kartu teratas satu per kelas harga, termurah dulu", () => {
+type Card = { name: string; brand: string; price: number | null; profile: CandidateProfile };
+const card = (
+  name: string,
+  brand: string,
+  price: number | null,
+  ramGb: number,
+  storageGb: number,
+  chipsetTier: number | null,
+  extraLens: boolean | null = null
+): Card => ({ name, brand, price, profile: { ramGb, storageGb, chipsetTier, extraLens } });
+// Urutan skor mesin (kecocokan), meniru katalog produksi 23 November 2026.
+const BY_SCORE: Card[] = [
+  card("Z Fold8 Ultra", "Samsung", 32_499_000, 12, 256, 5),
+  card("Redmi A7 Pro", "Xiaomi", 2_099_000, 4, 64, 2),
+  card("Poco C81 Pro", "Xiaomi", 1_849_000, 4, 64, 1),
+  card("vivo T5", "vivo", 4_399_000, 6, 128, 3),
+  card("OPPO A6x", "OPPO", 2_899_000, 4, 128, 2),
+  card("Poco X8 Pro", "Xiaomi", 6_799_000, 8, 256, 4),
+  card("Poco X8 Pro Max", "Xiaomi", 8_499_000, 12, 256, 5),
+  card("iQOO 15R", "iQOO", 9_999_000, 8, 256, 5),
+  card("Reno15 Pro Max", "OPPO", 13_199_000, 12, 512, 5),
+  card("Tanpa harga", "Apple", null, 8, 256, 5),
+];
+const arrange = (activities: Parameters<typeof arrangeWithoutBudget>[1]["activities"], list = BY_SCORE, brandLimit = true) =>
+  arrangeWithoutBudget(list, {
+    activities,
+    priceOf: (c) => c.price,
+    profileOf: (c) => c.profile,
+    brandOf: (c) => c.brand,
+    brandLimit,
+  });
+const front = (result: ReturnType<typeof arrange>) => result.ordered.slice(0, result.frontCount).map((c) => c.name);
+
+test("tanpa budget: kelas harga termurah dulu, maksimal 4 kartu", () => {
   assert.equal(priceBand(1_849_000), 0);
   assert.equal(priceBand(4_500_000), 1);
   assert.equal(priceBand(44_499_000), 4);
-  const byScore = [
-    { name: "Fold Ultra", price: 44_499_000 },
-    { name: "Flip", price: 19_999_000 },
-    { name: "vivo T5", price: 4_399_000 },
-    { name: "Poco", price: 1_849_000 },
-    { name: "Tanpa harga", price: null },
-    { name: "iQOO Z11x", price: 4_999_000 },
+  const result = arrange(["baterai"]);
+  assert.deepEqual(front(result), ["Redmi A7 Pro", "vivo T5", "Poco X8 Pro", "iQOO 15R"]);
+  assert.equal(result.ordered.length, BY_SCORE.length, "kandidat lain tidak dibuang");
+  assert.deepEqual(result.notes, []);
+});
+
+test("tanpa budget: kerja dan game melewati kelas yang tidak layak, dengan catatan", () => {
+  const kerja = arrange(["kerja"]);
+  assert.ok(!front(kerja).includes("Redmi A7 Pro"), "HP 4/64 GB tidak tampil untuk kerja");
+  assert.equal(front(kerja)[0], "vivo T5");
+  assert.match(kerja.notes[0]!, /kelas harga paling terjangkau.*RAM minimal 6 GB/);
+  assert.doesNotMatch(kerja.notes.join(" "), /Rp|juta/, "catatan tanpa angka Rupiah (validator penulis)");
+  const game = arrange(["game"]);
+  assert.ok(front(game).every((name) => !["Redmi A7 Pro", "Poco C81 Pro", "OPPO A6x"].includes(name)));
+});
+
+test("tanpa budget: media sosial dibatasi sampai kelas menengah", () => {
+  const result = arrange(["sosial-media"]);
+  assert.deepEqual(front(result), ["Redmi A7 Pro", "vivo T5", "Poco X8 Pro"]);
+  assert.ok(result.notes.some((note) => note.includes("dibatasi sampai kelas menengah")));
+  // Gabungan dengan kegunaan tanpa batas tetap boleh melihat kelas atas.
+  assert.equal(arrange(["sosial-media", "foto"]).frontCount, 4);
+});
+
+test("tanpa budget: maksimal 2 kartu per merek, kecuali merek tertentu saja", () => {
+  const xiaomi = BY_SCORE.filter((c) => c.brand === "Xiaomi");
+  const limited = arrange(["kerja"], [...xiaomi, card("iQOO Z11", "iQOO", 5_899_000, 8, 128, 3)]);
+  assert.ok(front(limited).filter((name) => xiaomi.some((c) => c.name === name)).length <= 2);
+  const only = arrange(["game"], xiaomi, false);
+  assert.deepEqual(front(only), ["Poco X8 Pro", "Poco X8 Pro Max"]);
+});
+
+test("tanpa budget: foto mendahulukan lensa ultrawide/telefoto di tiap kelas", () => {
+  const list = [
+    card("Tanpa lensa", "vivo", 4_399_000, 6, 128, 3, false),
+    card("Belum tercatat", "OPPO", 4_299_000, 6, 128, 2, null),
+    card("Ada ultrawide", "Samsung", 3_999_000, 6, 128, 2, true),
   ];
-  const spread = spreadAcrossPriceBands(byScore, (c) => c.price).map((c) => c.name);
-  assert.deepEqual(spread, ["Poco", "vivo T5", "iQOO Z11x", "Fold Ultra", "Flip", "Tanpa harga"]);
+  assert.deepEqual(front(arrange(["foto"], list)), ["Ada ultrawide"]);
+  assert.deepEqual(front(arrange(["game"], list)), ["Tanpa lensa"], "kegunaan lain tidak terpengaruh");
+});
+
+test("tanpa budget: tidak ada yang layak, tampilkan yang paling mendekati dan katakan", () => {
+  const result = arrange(["game"], [card("Redmi A7 Pro", "Xiaomi", 2_099_000, 4, 64, 2)]);
+  assert.deepEqual(front(result), ["Redmi A7 Pro"]);
+  assert.match(result.notes[0]!, /paling mendekati/);
+});
+
+test("chip merek: dari merek kandidat layak, dibaca kembali oleh kode", () => {
+  const result = arrange(["kerja"]);
+  assert.equal(result.brandOptions[0], "Xiaomi", "merek dengan pilihan layak terbanyak dulu");
+  const chips = refinementSuggestions(EMPTY_COLLECTED, result.brandOptions);
+  assert.deepEqual(chips.slice(0, 2), [brandChipText("Xiaomi"), brandChipText(result.brandOptions[1]!)]);
+  assert.ok(chips.includes("Budget sekitar 3,5 juta"));
+  assert.ok(!chips.includes("Budget sekitar 2 juta"));
+  assert.equal(brandChipRequest("Harus merek Samsung"), "Samsung");
+  assert.equal(brandChipRequest("harus merek  vivo "), "vivo");
+  assert.equal(brandChipRequest("hp samsung harus merek bagus ga"), null);
+  // Merek sudah disebut: chip merek tidak ditawarkan lagi.
+  assert.ok(!refinementSuggestions({ ...EMPTY_COLLECTED, brands: ["Samsung"] }, ["Xiaomi"]).some((chip) => brandChipRequest(chip)));
 });
 
 import { hashNeeds, signWriteTicket, verifyWriteTicket, WRITE_TICKET_TTL_MS } from "@/lib/assistant/ai/write-ticket";

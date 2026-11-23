@@ -15,6 +15,7 @@ import {
   type UserNeeds,
 } from "@/lib/assistant/needs";
 import { CHIPSET_TIER_LABELS, chipsetShortName, chipsetTier } from "@/lib/assistant/chipset-tiers";
+import type { CandidateProfile } from "@/lib/assistant/price-bands";
 import {
   buildScoreContext,
   diversify,
@@ -81,6 +82,8 @@ export type Candidate = {
   tradeOffs: MatchReason[];
   /** Terisi hanya untuk alternatif di luar budget. */
   overBudgetByIdr: number | null;
+  /** Data tercatat untuk kelayakan per kegunaan saat tanpa budget (price-bands.ts). */
+  profile: CandidateProfile;
 };
 
 export type RecommendationResult = {
@@ -495,6 +498,17 @@ export function recommendFromCatalog(
       reasons,
       tradeOffs,
       overBudgetByIdr: null,
+      profile: {
+        ramGb: variant.ramGb,
+        storageGb: variant.storageGb,
+        chipsetTier: chipsetTier(specs.chipset),
+        extraLens:
+          specs.cameraHasUltrawide === true || specs.cameraHasTelephoto === true
+            ? true
+            : specs.cameraHasUltrawide === null && specs.cameraHasTelephoto === null
+              ? null
+              : false,
+      },
     };
 
     const pending: Pending = {

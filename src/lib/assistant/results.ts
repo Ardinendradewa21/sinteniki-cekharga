@@ -37,6 +37,8 @@ export type ResultView = {
   catalogHref: string | null;
   /** Tautan hasil yang bisa dibagikan: hanya kebutuhan terstruktur, tanpa isi percakapan. */
   shareHref: string;
+  /** Merek yang punya kandidat layak, untuk chip "Harus merek …" (jalur chat tanpa merek). */
+  brandOptions?: string[];
 };
 
 function buildCatalogHref(needs: UserNeeds): string {
@@ -51,13 +53,18 @@ function buildCatalogHref(needs: UserNeeds): string {
   return query ? `/products?${query}` : "/products";
 }
 
-export function toResultView(result: RecommendationResult, needs: UserNeeds): ResultView {
+export function toResultView(
+  result: RecommendationResult,
+  needs: UserNeeds,
+  /** Jumlah kartu cocok yang ditampilkan; tanpa budget sama dengan jumlah kartu depan. */
+  matchLimit: number = RESULT_LIMITS.matches
+): ResultView {
   const hidden =
-    result.matches.length > RESULT_LIMITS.matches ||
+    result.matches.length > matchLimit ||
     result.staleMatches.length > RESULT_LIMITS.staleMatches;
 
   return {
-    matches: result.matches.slice(0, RESULT_LIMITS.matches),
+    matches: result.matches.slice(0, matchLimit),
     staleMatches: result.staleMatches.slice(0, RESULT_LIMITS.staleMatches),
     overBudget: result.overBudget.slice(0, RESULT_LIMITS.overBudget),
     exclusions: result.exclusions.slice(0, RESULT_LIMITS.exclusions),
