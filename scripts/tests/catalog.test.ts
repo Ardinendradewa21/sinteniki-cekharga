@@ -528,3 +528,24 @@ test("CD-03 grid pemeriksaan harian: tanggal WIB, kategori status, gagal tidak t
   assert.deepEqual(grid.failuresPerDay, [0, 0, 1]);
   assert.deepEqual(buildRefreshGrid([], now).rows, []);
 });
+
+import { caretAfterFormat, formatRupiahDigits, rupiahDigits } from "@/lib/rupiah-format";
+
+test("kolom Rupiah: titik ribuan saat diketik, nilai terkirim angka bulat", () => {
+  assert.equal(rupiahDigits("Rp 5.000.000"), "5000000");
+  assert.equal(rupiahDigits("005000"), "5000", "nol di depan dibuang");
+  assert.equal(rupiahDigits(""), "");
+  assert.equal(rupiahDigits(null), "");
+  assert.equal(rupiahDigits(2849000), "2849000");
+  assert.equal(rupiahDigits("0"), "0");
+  assert.equal(rupiahDigits("9".repeat(20)).length, 15, "dibatasi 15 digit");
+  assert.equal(formatRupiahDigits("5000000"), "5.000.000");
+  assert.equal(formatRupiahDigits("999"), "999");
+  assert.equal(formatRupiahDigits("1000"), "1.000");
+  assert.equal(formatRupiahDigits(""), "");
+  // Kursor setelah digit ke-2 dari "1.234.567" berada sebelum titik kedua.
+  assert.equal(caretAfterFormat("1.234.567", 2), 3);
+  assert.equal(caretAfterFormat("1.234.567", 4), 5);
+  assert.equal(caretAfterFormat("1.234.567", 7), 9);
+  assert.equal(caretAfterFormat("1.234.567", 0), 0);
+});

@@ -9,6 +9,7 @@ import { SegmentedNav } from "@/components/motion/segmented-nav";
 import { Button } from "@/components/ui/button";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import { Label } from "@/components/ui/label";
 import { formatIdr } from "@/lib/catalog/pricing";
 import {
@@ -274,12 +275,8 @@ export function CatalogFilters({
                   <Label htmlFor="katalog-harga-min" className="text-xs font-normal text-muted-foreground">
                     Minimum (Rupiah)
                   </Label>
-                  <Input
+                  <RupiahInput
                     id="katalog-harga-min"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={100000}
                     name={PARAM.minPrice}
                     defaultValue={query.minPrice ?? ""}
                     placeholder="0"
@@ -290,12 +287,8 @@ export function CatalogFilters({
                   <Label htmlFor="katalog-harga-max" className="text-xs font-normal text-muted-foreground">
                     Maksimum (Rupiah)
                   </Label>
-                  <Input
+                  <RupiahInput
                     id="katalog-harga-max"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={100000}
                     name={PARAM.maxPrice}
                     defaultValue={query.maxPrice ?? ""}
                     placeholder="Tanpa batas"

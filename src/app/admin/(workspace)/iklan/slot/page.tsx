@@ -76,7 +76,7 @@ export default async function SlotPage() {
                               scope={`${slot.id}-${model}`}
                               name="rate"
                               label={PRICING_LABEL[model]}
-                              inputMode="numeric"
+                              rupiah
                               defaultValue={row && row.rate > 0 ? String(row.rate) : ""}
                               placeholder="Rp"
                             />

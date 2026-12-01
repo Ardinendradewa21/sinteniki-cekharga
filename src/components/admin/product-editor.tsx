@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import type { ActionState } from "@/lib/admin/actions";
 import { formatIdr } from "@/lib/catalog/pricing";
 import type { AdminProductDetail } from "@/lib/admin/queries";
@@ -27,13 +28,11 @@ import type { AdminProductDetail } from "@/lib/admin/queries";
  *   tombol Hapus, karena database memang menolaknya demi riwayat harga.
  */
 
-/** Kolom harga: teks numerik supaya format Indonesia ("2.849.000") diterima. */
-const PRICE_INPUT = {
-  type: "text",
-  inputMode: "numeric",
-  autoComplete: "off",
-  placeholder: "2.849.000",
-} as const;
+/**
+ * Kolom harga: titik ribuan muncul saat diketik ("2.849.000", RupiahInput),
+ * yang terkirim angka bulat; server tetap mengurai lewat `rupiah-input.ts`.
+ */
+const PRICE_INPUT = { placeholder: "2.849.000" } as const;
 
 function confirmSubmit(message: string) {
   return (event: React.FormEvent<HTMLFormElement>) => {
@@ -253,7 +252,7 @@ export function OfferPanel({
                 <input type="hidden" name="offerId" value={o.id} />
                 <div className="space-y-2">
                   <Label htmlFor={`price-${o.id}`}>Harga hari ini (Rp)</Label>
-                  <Input id={`price-${o.id}`} name="priceIdr" required {...PRICE_INPUT} />
+                  <RupiahInput id={`price-${o.id}`} name="priceIdr" required {...PRICE_INPUT} />
                 </div>
                 <Button type="submit" variant="outline" disabled={recording}>
                   Catat harga
@@ -400,7 +399,7 @@ export function OfferPanel({
             </div>
             <div className="space-y-2">
               <Label htmlFor="offerPrice">Harga sekarang (Rp)</Label>
-              <Input id="offerPrice" name="priceIdr" aria-describedby="offerPrice-hint" {...PRICE_INPUT} />
+              <RupiahInput id="offerPrice" name="priceIdr" aria-describedby="offerPrice-hint" {...PRICE_INPUT} />
               <p id="offerPrice-hint" className="text-xs text-muted-foreground">
                 Boleh kosong. Bila diisi, harga langsung tercatat dengan waktu pemeriksaan sekarang.
               </p>

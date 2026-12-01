@@ -97,7 +97,7 @@ function LineItemFields({ slots, item, scope }: { slots: AdSlotRow[]; item?: Lin
           scope={scope}
           name="rate"
           label="Tarif (Rp)"
-          inputMode="numeric"
+          rupiah
           required
           defaultValue={item ? String(item.rate) : ""}
           hint="CPM: per 1.000 tayangan · CPC: per klik · Flat: total periode."
@@ -207,7 +207,7 @@ export default async function IoDetailPage(props: PageProps<"/admin/iklan/io/[id
             <input type="hidden" name="id" value={io.id} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field name="campaign_name" label="Nama kampanye" required defaultValue={io.campaign_name} />
-              <Field name="total_amount" label="Nilai IO (Rp)" inputMode="numeric" defaultValue={String(io.total_amount)} />
+              <Field name="total_amount" label="Nilai IO (Rp)" rupiah defaultValue={String(io.total_amount)} />
             </div>
             <Checkbox name="tax_included" label="Nilai sudah termasuk PPN" defaultChecked={io.tax_included} />
             <TextArea name="notes" label="Catatan" defaultValue={io.notes} maxLength={2000} />
@@ -458,7 +458,7 @@ export default async function IoDetailPage(props: PageProps<"/admin/iklan/io/[id
                   { value: "final", label: "Pelunasan" },
                 ]}
               />
-              <Field scope="inv" name="amount" label="Jumlah (Rp, sebelum PPN)" inputMode="numeric" required />
+              <Field scope="inv" name="amount" label="Jumlah (Rp, sebelum PPN)" rupiah required />
               <Field scope="inv" name="due_date" label="Jatuh tempo" type="date" required />
             </div>
             <TextArea scope="inv" name="notes" label="Catatan" maxLength={2000} />
