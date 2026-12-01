@@ -168,7 +168,7 @@ export default async function AdvertiserDetailPage(props: PageProps<"/admin/ikla
                 />
                 <Field scope="io" name="io_number" label="Nomor IO" required placeholder="IO-2026-001" />
                 <Field scope="io" name="campaign_name" label="Nama kampanye" required />
-                <Field scope="io" name="total_amount" label="Nilai IO (Rp)" inputMode="numeric" placeholder="25.000.000" />
+                <Field scope="io" name="total_amount" label="Nilai IO (Rp)" rupiah placeholder="25.000.000" />
               </div>
               <Checkbox name="tax_included" label="Nilai sudah termasuk PPN" hint="Biarkan kosong bila PPN ditambahkan di invoice." />
               <TextArea scope="io" name="notes" label="Catatan" maxLength={2000} />

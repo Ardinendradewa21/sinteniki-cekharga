@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { NavTabs } from "@/components/ui/nav-tabs";
@@ -21,19 +22,31 @@ export function Field({
   hint,
   className,
   scope,
+  rupiah = false,
   ...props
-}: { name: string; label: string; hint?: string; className?: string; scope?: string } & Omit<
-  React.ComponentProps<"input">,
-  "name" | "className" | "id"
->) {
+}: {
+  name: string;
+  label: string;
+  hint?: string;
+  className?: string;
+  scope?: string;
+  /** Nominal Rupiah: titik ribuan saat diketik, terkirim angka bulat. */
+  rupiah?: boolean;
+} & Omit<React.ComponentProps<"input">, "name" | "className" | "id">) {
   const id = `f-${scope ?? "x"}-${name}`;
+  // RupiahInput selalu menimpa type dan inputMode sendiri.
+  const { defaultValue, ...rest } = props;
   return (
     <div className={cn("space-y-1.5", className)}>
       <Label htmlFor={id}>
         {label}
         {props.required ? <span className="text-destructive"> *</span> : null}
       </Label>
-      <Input {...props} id={id} name={name} />
+      {rupiah ? (
+        <RupiahInput {...rest} id={id} name={name} defaultValue={typeof defaultValue === "string" || typeof defaultValue === "number" ? defaultValue : null} />
+      ) : (
+        <Input {...props} id={id} name={name} />
+      )}
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );

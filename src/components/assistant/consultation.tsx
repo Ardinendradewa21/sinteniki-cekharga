@@ -2,7 +2,7 @@ import Form from "next/form";
 import Link from "next/link";
 
 import { Composer, OptionPill } from "@/components/assistant/composer";
-import { Input } from "@/components/ui/input";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import { formatIdr } from "@/lib/catalog/pricing";
 import {
   ACTIVITIES,
@@ -220,13 +220,9 @@ export function Consultation({
             controls="Bisa diubah kapan saja setelah ini."
           >
             <Question>Berapa budget yang kamu siapkan?</Question>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={100000}
+            <RupiahInput
               name={NEEDS_PARAM.budget}
-              placeholder="Contoh: 3000000"
+              placeholder="Contoh: 3.000.000"
               aria-label="Budget dalam Rupiah"
               data-composer-field=""
               required
