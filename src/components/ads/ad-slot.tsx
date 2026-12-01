@@ -121,7 +121,7 @@ function NativeAd({ creative }: { creative: ServedCreative }) {
       {/* Garis aksen solid: penanda visual bahwa ini unit berbeda dari kartu
           produk. Gradien dan terracotta dipensiunkan (DESIGN.md §9). */}
       <span aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-1 bg-brand" />
-      <div className="stage relative min-h-full overflow-hidden sm:min-h-48">
+      <div className="stage stage-raw relative min-h-full overflow-hidden sm:min-h-48">
         {creative.imageUrl ? (
           <Image
             src={creative.imageUrl}
@@ -136,7 +136,7 @@ function NativeAd({ creative }: { creative: ServedCreative }) {
       <div className="flex flex-col gap-1.5 p-4 sm:gap-2 sm:p-6">
         <div className="flex items-center gap-2">
           {creative.logoUrl ? (
-            <span className="stage relative size-6 shrink-0 overflow-hidden rounded-md ring-1 ring-border sm:size-8 sm:rounded-lg">
+            <span className="stage stage-raw relative size-6 shrink-0 overflow-hidden rounded-md ring-1 ring-border sm:size-8 sm:rounded-lg">
               <Image src={creative.logoUrl} alt="" fill sizes="32px" className="object-contain p-1" />
             </span>
           ) : null}
