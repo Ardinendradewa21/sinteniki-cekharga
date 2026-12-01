@@ -85,6 +85,16 @@ export type Candidate = {
   overBudgetByIdr: number | null;
   /** Data tercatat untuk kelayakan per kegunaan saat tanpa budget (price-bands.ts). */
   profile: CandidateProfile;
+  /** Angka tercatat untuk label fakta pembeda di kartu (candidate-labels.ts). null = belum tercatat. */
+  facts: CandidateFacts;
+};
+
+export type CandidateFacts = {
+  batteryMah: number | null;
+  chargingWatt: number | null;
+  refreshRateHz: number | null;
+  weightGrams: number | null;
+  hasTelephoto: boolean | null;
 };
 
 export type RecommendationResult = {
@@ -303,6 +313,9 @@ export function recommendFromCatalog(
   const brandsOnly = needs.brandsOnly && wantedBrands.length > 0;
 
   const appliedHardRules: string[] = [];
+  if (needs.budgetMinIdr !== null) {
+    appliedHardRules.push(`Harga mulai ${formatIdr(needs.budgetMinIdr)}`);
+  }
   if (needs.budgetIdr !== null && needs.budgetIsHard) {
     appliedHardRules.push(
       `Harga tidak boleh melebihi ${needs.budgetIdr.toLocaleString("id-ID")} rupiah`
@@ -543,6 +556,13 @@ export function recommendFromCatalog(
               ? null
               : false,
       },
+      facts: {
+        batteryMah: specs.batteryMah,
+        chargingWatt: specs.chargingWatt,
+        refreshRateHz: specs.refreshRateHz,
+        weightGrams: specs.weightGrams,
+        hasTelephoto: specs.cameraHasTelephoto,
+      },
     };
 
     const pending: Pending = {
@@ -560,6 +580,17 @@ export function recommendFromCatalog(
       fit: 1,
       preferredBrand,
     };
+
+    /*
+      Batas bawah ("minimal 5 juta", keputusan PO 2 Desember 2026) selalu
+      disaring keras: HP di bawahnya memang tidak diminta. Harga yang belum
+      diketahui tidak bisa dibuktikan di atas batas, jadi ikut tidak tampil.
+      Tidak dicatat satu per satu di pengecualian; aturannya sudah tertulis di
+      `appliedHardRules`, seperti penyaring merek.
+    */
+    // Tanpa alasan "harga sesuai batas" per kartu: harga sudah tampil di kartu
+    // dan aturannya di baris "Disaring", jadi poin itu hanya mengulang.
+    if (needs.budgetMinIdr !== null && (price.status === "unavailable" || price.priceIdr < needs.budgetMinIdr)) return;
 
     // Penyaring budget dijalankan paling akhir supaya kandidat yang lolos semua
     // syarat lain tetap bisa ditawarkan sebagai alternatif berlabel.

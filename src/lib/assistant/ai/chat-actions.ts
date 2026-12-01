@@ -12,8 +12,16 @@ import { clientIp } from "@/lib/rate-limit";
 import { recommend } from "@/lib/assistant/recommend";
 import { parseNeeds } from "@/lib/assistant/needs";
 import { RESULT_LIMITS, toResultView } from "@/lib/assistant/results";
-import { guardRequirements, mergeHints, readHints } from "@/lib/assistant/hints";
-import { brandChipRequest, compareRequest, decideTurn, nextFocus, refinementSuggestions } from "@/lib/assistant/dialog-policy";
+import { guardPriceFocus, guardRequirements, mergeBudget, mergeHints, readHints } from "@/lib/assistant/hints";
+import {
+  brandChipRequest,
+  cheaperBudget,
+  cheaperRequest,
+  compareRequest,
+  decideTurn,
+  nextFocus,
+  refinementSuggestions,
+} from "@/lib/assistant/dialog-policy";
 import { specQuestionFallback } from "@/lib/assistant/spec-fallback";
 import { fallbackResultReply, writeProductReply, writeResultReply } from "@/lib/assistant/ai/writer";
 import { arrangeWithoutBudget } from "@/lib/assistant/price-bands";
@@ -133,7 +141,7 @@ export async function sendChatMessage(
   const now = new Date();
   const hints = readHints(text);
   const hasResult = prev.result !== null;
-  const [turn, catalog] = await Promise.all([
+  const [modelTurn, catalog] = await Promise.all([
     runChatTurn(prev.messages, text, {
       collected: prev.collected,
       focus: nextFocus(mergeHints(prev.collected, hints), hasResult),
@@ -141,6 +149,27 @@ export async function sendChatMessage(
     }),
     loadPublishedCatalog(now),
   ]);
+
+  /*
+    Chip dan perintah yang sepenuhnya dibaca KODE (budget, "lebih murah",
+    "Harus merek X", "Bandingkan #1 dan #2", syarat/prioritas dari kamus)
+    tetap diproses walau keluaran model sesekali ditolak skema (terukur
+    2 Desember 2026: chip "Budget sekitar 6 juta" berakhir galat). Kebutuhan
+    lama menjadi dasar, lalu kode menerapkan isi pesannya seperti biasa.
+  */
+  const shownCount = (prev.result?.matches?.length ?? 0) + (prev.result?.staleMatches?.length ?? 0) + (prev.result?.overBudget?.length ?? 0);
+  const codeReadable =
+    hasResult &&
+    (hints.budgetKind !== null ||
+      cheaperRequest(text) ||
+      brandChipRequest(text) !== null ||
+      compareRequest(text, shownCount) !== null ||
+      hints.requirements.length > 0 ||
+      hints.priorities.length > 0);
+  const turn: typeof modelTurn =
+    !modelTurn.ok && codeReadable
+      ? { ok: true, reply: "", collected: prev.collected, suggestions: [], enough: true, intent: "cari", namedProducts: [] }
+      : modelTurn;
 
   if (!turn.ok) {
     // Cadangan deterministik (persetujuan PO 18 Nov 2026): pertanyaan umum
@@ -160,13 +189,21 @@ export async function sendChatMessage(
     return { ...prev, messages: withUser, suggestions: [], error: turn.reason, retryText: text };
   }
 
-  const merged = mergeHints(guardRequirements(prev.collected.requirements, turn.collected, text), hints);
+  const hinted = guardPriceFocus(
+    prev.collected.priorities,
+    mergeHints(guardRequirements(prev.collected.requirements, turn.collected, text), hints),
+    hints
+  );
+  // Angka budget di pesan ini diterapkan kode ke budget SEBELUMNYA, bukan ke
+  // salinan model: model kadang menghapus batas bawah lama ("mulai 5 juta"
+  // lalu chip "Budget sekitar 6 juta" pernah menampilkan HP Rp3,4 juta).
+  const merged = hints.budgetKind !== null ? { ...hinted, ...mergeBudget(prev.collected, hints) } : hinted;
   // Chip "Harus merek X" dibaca kode, bukan diserahkan ke tebakan model.
   const chipBrand = brandChipRequest(text);
   const chipBrandKnown = chipBrand
     ? catalog.products.find((product) => product.brand.toLowerCase() === chipBrand.toLowerCase())?.brand
     : undefined;
-  const collected = chipBrandKnown
+  const withBrand = chipBrandKnown
     ? {
         ...merged,
         brands: [chipBrandKnown],
@@ -174,6 +211,9 @@ export async function sendChatMessage(
         avoidBrands: merged.avoidBrands.filter((brand) => brand.toLowerCase() !== chipBrandKnown.toLowerCase()),
       }
     : merged;
+  // "Yang lebih murah" juga dihitung kode dari budget SEBELUMNYA, bukan dari
+  // tebakan model atas giliran ini.
+  const collected = cheaperRequest(text) ? { ...withBrand, ...cheaperBudget(prev.collected) } : withBrand;
   const userTurns = withUser.filter((message) => message.role === "user").length;
   // Produk dikenali dari kalimat pengguna, lalu dari nama yang ditangkap model
   // (salah ketik ringan). Keduanya dicocokkan ke katalog terbit oleh kode.
@@ -205,6 +245,7 @@ export async function sendChatMessage(
     error: null,
     retryText: null,
     pendingWrite: null,
+    pastCards: archiveReplaced(prev, extra),
     ...extra,
   });
   const assistantIndex = withUser.length;
@@ -220,7 +261,11 @@ export async function sendChatMessage(
       reply: turn.reply,
       allowedNames: [],
       catalogNames,
-      allowedAmounts: [...readAmounts(text), ...(collected.budgetIdr ? [collected.budgetIdr] : [])],
+      allowedAmounts: [
+        ...readAmounts(text),
+        ...(collected.budgetIdr ? [collected.budgetIdr] : []),
+        ...(collected.budgetMinIdr ? [collected.budgetMinIdr] : []),
+      ],
     }).ok;
     return reply(
       safe
@@ -292,8 +337,44 @@ function awaitingWrite(
     error: null,
     retryText: null,
     pendingWrite: ticket,
+    pastCards: archiveReplaced(prev, attachments),
     ...attachments,
   };
+}
+
+/** Paling banyak cuplikan sebanyak ini dan kartu per cuplikan sebanyak ini. */
+const PAST_LIMITS = { turns: 6, cards: 5 } as const;
+
+/**
+ * Hasil atau kartu produk yang akan DIGANTI giliran ini disimpan sebagai
+ * cuplikan ringkas bernomor di bawah balasan lamanya. `pastCards` datang dari
+ * browser (tidak tepercaya) tetapi hanya dipantulkan balik ke klien yang sama,
+ * tidak pernah dikirim ke model; ukurannya tetap dibatasi.
+ */
+function archiveReplaced(prev: ChatState, next: Partial<ChatState>): ChatState["pastCards"] {
+  const past = Array.isArray(prev.pastCards) ? prev.pastCards : [];
+  const added: ChatState["pastCards"] = [];
+  if ("result" in next && prev.result && prev.resultIndex !== null && next.resultIndex !== prev.resultIndex) {
+    added.push({
+      index: prev.resultIndex,
+      cards: numberCandidates(prev.result)
+        .slice(0, PAST_LIMITS.cards)
+        .map(({ candidate, number }) => ({
+          number,
+          slug: candidate.slug,
+          name: candidate.name,
+          variantLabel: candidate.variantLabel,
+          price: candidate.price,
+          detailHref: candidate.detailHref,
+          image: candidate.image,
+        })),
+    });
+  }
+  if ("products" in next && prev.products && prev.productsIndex !== null && next.productsIndex !== prev.productsIndex) {
+    added.push({ index: prev.productsIndex, cards: prev.products.slice(0, PAST_LIMITS.cards) });
+  }
+  if (added.length === 0) return past.slice(-PAST_LIMITS.turns);
+  return [...past.filter((entry) => !added.some((item) => item.index === entry.index)), ...added].slice(-PAST_LIMITS.turns);
 }
 
 async function writeProductTurn(
@@ -336,13 +417,14 @@ async function writeResultTurn(
   return {
     reply: written?.reply ?? fallbackResultReply(result),
     compareHref,
-    // Saran dari penulis (spesifik ke hasil) dulu, lalu penyempurnaan dari kode.
-    // Bila chip merek ditawarkan, saran penulis cukup satu supaya chip merek muat.
-    suggestions: (() => {
-      const refinements = refinementSuggestions(collected, result.brandOptions ?? [], result.eligibleBands);
-      const writerSlots = refinements.some((chip) => brandChipRequest(chip)) ? 1 : 2;
-      return [...new Set([...(written?.followUps ?? []).slice(0, writerSlots), ...refinements])].slice(0, 4);
-    })(),
+    // Semua chip hasil dibuat dan dibaca kode (2 Desember 2026); saran
+    // karangan penulis tidak lagi dipakai di sini.
+    suggestions: refinementSuggestions(
+      collected,
+      result.brandOptions ?? [],
+      result.eligibleBands,
+      Math.min(numbered.length, result.matches.length + result.staleMatches.length)
+    ),
   };
 }
 
@@ -432,6 +514,7 @@ async function cariKandidat(collected: ChatState["collected"], now: Date) {
    */
   const needs = parseNeeds({
     budget: collected.budgetIdr === null ? undefined : String(collected.budgetIdr),
+    budget_min: collected.budgetMinIdr === null ? undefined : String(collected.budgetMinIdr),
     budget_wajib:
       collected.budgetIsHard === null ? undefined : collected.budgetIsHard ? "ya" : "tidak",
     kegiatan: collected.activities,
@@ -455,11 +538,17 @@ async function cariKandidat(collected: ChatState["collected"], now: Date) {
     profileOf: (candidate) => candidate.profile,
     brandOf: (candidate) => candidate.brand,
     brandLimit: !needs.brandsOnly,
+    fill: needs.budgetMinIdr !== null,
   });
   const view = toResultView(
     { ...found, matches: arranged.ordered, notes: [...found.notes, ...arranged.notes] },
     needs,
     arranged.frontCount > 0 ? arranged.frontCount : RESULT_LIMITS.matches
   );
-  return { ...view, brandOptions: arranged.brandOptions, eligibleBands: arranged.eligibleBands };
+  return {
+    ...view,
+    brandOptions: arranged.brandOptions,
+    eligibleBands: arranged.eligibleBands,
+    fromFloor: needs.budgetMinIdr !== null,
+  };
 }

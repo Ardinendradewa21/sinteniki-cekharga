@@ -27,6 +27,7 @@ export type { Collected } from "@/lib/assistant/ai/collected-schema";
 
 export const EMPTY_COLLECTED: Collected = {
   budgetIdr: null,
+  budgetMinIdr: null,
   budgetIsHard: null,
   activities: [],
   priorities: [],
@@ -44,6 +45,8 @@ export type ChatResult = ResultView;
  * ringkas di bawah jawaban. Datanya dari katalog, bukan dari model.
  */
 export type ProductCardView = {
+  /** Nomor kartu hasil ("#2") bila cuplikan berasal dari hasil pencarian. */
+  number?: number;
   slug: string;
   name: string;
   variantLabel: string | null;
@@ -71,6 +74,13 @@ export type ChatState = {
    */
   resultIndex: number | null;
   productsIndex: number | null;
+  /**
+   * Cuplikan kartu dari giliran sebelumnya (2 Desember 2026). Dulu kartu lama
+   * hilang begitu hasil baru tampil, padahal balasan lama masih menyebut
+   * "#1" dan "#2". Ringkas (tanpa alasan) dan paling banyak 6 giliran supaya
+   * state yang bolak-balik ke server tetap kecil.
+   */
+  pastCards: { index: number; cards: ProductCardView[] }[];
   error: string | null;
   /** Pesan pengguna yang gagal diproses, untuk tombol "Coba lagi" (PRD FR-06). */
   retryText: string | null;
@@ -91,6 +101,7 @@ export const CHAT_START: ChatState = {
   productsCompareHref: null,
   resultIndex: null,
   productsIndex: null,
+  pastCards: [],
   error: null,
   retryText: null,
   pendingWrite: null,

@@ -21,6 +21,10 @@ import type { Candidate } from "@/lib/assistant/recommend";
  * Kandidat di luar budget memakai kartu yang sama tetapi diberi label tegas di
  * atas, karena PRD melarang alternatif di luar budget "diam-diam dianggap
  * memenuhi syarat".
+ *
+ * Bentuk "ringkas + kartu berlabel" (keputusan PO 2 Desember 2026): satu label
+ * fakta pembeda di bawah nama (`candidate-labels.ts`), dua alasan berpoin, dan
+ * kompromi pertama langsung terlihat. Sisanya dilipat di "Selengkapnya".
  */
 
 const VISIBLE_REASONS = 2;
@@ -38,15 +42,20 @@ export function RecommendationCard({
   candidate,
   now,
   number,
+  label,
 }: {
   candidate: Candidate;
   now: Date;
   /** Nomor tampilan yang juga dipakai asisten ("nomor 2"). */
   number?: number;
+  /** Fakta pembeda terhadap kartu lain yang tampil, mis. "Harga terendah di hasil ini". */
+  label?: string;
 }) {
   const isOverBudget = candidate.overBudgetByIdr !== null;
   const visible = candidate.reasons.slice(0, VISIBLE_REASONS);
   const moreReasons = candidate.reasons.slice(VISIBLE_REASONS);
+  const [firstTradeOff, ...moreTradeOffs] = candidate.tradeOffs;
+  const hidden = moreReasons.length + moreTradeOffs.length;
 
   return (
     <article className="rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -80,6 +89,11 @@ export function RecommendationCard({
             {candidate.image.isGenericIllustration ? (
               <p className="mt-0.5 text-xs text-muted-foreground">Foto belum tersedia (ilustrasi)</p>
             ) : null}
+            {label ? (
+              <p className="mt-2 inline-flex rounded-pill bg-brand-muted px-2.5 py-1 text-xs font-semibold text-brand-text">
+                {label}
+              </p>
+            ) : null}
           </div>
           <div className="sm:text-right">
             <CardPriceValue price={candidate.price} />
@@ -90,8 +104,8 @@ export function RecommendationCard({
 
       {visible.length > 0 ? (
         <div className="mt-4 border-t border-border pt-3">
-          <p className="text-xs font-semibold text-foreground">Kenapa ini cocok dengan yang kamu sebut</p>
-          <ul className="mt-2 space-y-1.5">
+          <p className="sr-only">Kenapa ini cocok dengan yang kamu sebut</p>
+          <ul className="list-disc space-y-1 pl-5 marker:text-muted-foreground">
             {visible.map((reason, index) => (
               <ReasonItem key={`${reason.text}-${index}`} reason={reason} />
             ))}
@@ -99,42 +113,44 @@ export function RecommendationCard({
         </div>
       ) : null}
 
-      {moreReasons.length === 0 && candidate.tradeOffs.length === 0 ? (
-        // "Komprominya (0)" terbaca seolah tanpa kekurangan; nyatakan apa adanya.
-        <p className="mt-3 border-t border-border pt-3 text-sm leading-relaxed text-muted-foreground">
-          Kompromi: belum ada catatan untuk produk ini, bukan berarti tidak ada.
-        </p>
-      ) : (
-        <details className="group mt-3 border-t border-border pt-1">
+      {/* Kompromi tidak pernah disembunyikan total: yang pertama selalu
+          terlihat, dan "belum tercatat" dinyatakan apa adanya. */}
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <span className="font-semibold text-foreground">Kompromi: </span>
+        {firstTradeOff ? (
+          <>
+            {firstTradeOff.text}
+            {firstTradeOff.source ? <span className="text-foreground"> ({firstTradeOff.source})</span> : null}
+          </>
+        ) : (
+          "belum tercatat (bukan berarti tidak ada)."
+        )}
+      </p>
+
+      {hidden > 0 ? (
+        <details className="mt-1">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-foreground">
-            {[
-              moreReasons.length > 0 ? `Alasan lain (${moreReasons.length})` : null,
-              candidate.tradeOffs.length > 0 ? `Komprominya (${candidate.tradeOffs.length})` : "Kompromi belum tercatat",
-            ]
-              .filter(Boolean)
-              .join(" dan ")}
+            Selengkapnya ({hidden})
           </summary>
           {moreReasons.length > 0 ? (
-            <ul className="mb-3 space-y-1.5">
+            <ul className="list-disc space-y-1 pb-2 pl-5 marker:text-muted-foreground">
               {moreReasons.map((reason, index) => (
                 <ReasonItem key={`${reason.text}-${index}`} reason={reason} />
               ))}
             </ul>
           ) : null}
-          {candidate.tradeOffs.length === 0 ? (
-            <p className="pb-2 text-sm leading-relaxed text-muted-foreground">
-              Belum ada kompromi yang tercatat untuk produk ini. Itu berarti belum
-              ada catatannya, bukan berarti tidak ada.
-            </p>
-          ) : (
-            <ul className="space-y-1.5 pb-2">
-              {candidate.tradeOffs.map((tradeOff, index) => (
-                <ReasonItem key={`${tradeOff.text}-${index}`} reason={tradeOff} />
-              ))}
-            </ul>
-          )}
+          {moreTradeOffs.length > 0 ? (
+            <>
+              <p className="text-xs font-semibold text-foreground">Kompromi lain</p>
+              <ul className="mt-1 list-disc space-y-1 pb-2 pl-5 marker:text-muted-foreground">
+                {moreTradeOffs.map((tradeOff, index) => (
+                  <ReasonItem key={`${tradeOff.text}-${index}`} reason={tradeOff} />
+                ))}
+              </ul>
+            </>
+          ) : null}
         </details>
-      )}
+      ) : null}
 
       <Link
         href={candidate.detailHref}

@@ -106,6 +106,7 @@ function needs(overrides: Partial<UserNeeds> = {}): UserNeeds {
   return {
     priorities: priority ? [priority] : [],
     budgetIdr: null,
+    budgetMinIdr: null,
     budgetIsHard: null,
     activities: [],
     requirements: [],
@@ -295,8 +296,15 @@ test("kuota AI: penolakan menyarankan form, dan batas retry tetap terbatas", () 
   assert.ok(AI_LIMITS.dailyPerClient < AI_LIMITS.dailyGlobal);
 });
 
-import { mergeHints, readBudget, readHints } from "@/lib/assistant/hints";
-import { decideTurn, nextFocus, refinementSuggestions } from "@/lib/assistant/dialog-policy";
+import { guardPriceFocus, mergeHints, readBudget, readHints } from "@/lib/assistant/hints";
+import {
+  cheaperBudget,
+  cheaperRequest,
+  COMPARE_CHIP,
+  decideTurn,
+  nextFocus,
+  refinementSuggestions,
+} from "@/lib/assistant/dialog-policy";
 import { findProductMentions } from "@/lib/assistant/product-mentions";
 import { EMPTY_COLLECTED, type Collected } from "@/lib/assistant/ai/chat-state";
 
@@ -320,19 +328,69 @@ test("kamus sinonim: bahasa sehari-hari menjadi kebutuhan, penyangkalan diabaika
 });
 
 test("kamus sinonim: bentuk budget", () => {
-  assert.equal(readBudget("1,5 jt")?.budgetIdr, 1_500_000);
-  assert.equal(readBudget("Rp3.500.000")?.budgetIdr, 3_500_000);
-  assert.equal(readBudget("dua setengah juta")?.budgetIdr, 2_500_000);
-  assert.deepEqual(readBudget("2-3 juta"), { budgetIdr: 3_000_000, isRange: true });
-  assert.equal(readBudget("800rb")?.budgetIdr, 800_000);
+  assert.equal(readBudget("1,5 jt")?.maxIdr, 1_500_000);
+  assert.equal(readBudget("Rp3.500.000")?.maxIdr, 3_500_000);
+  assert.equal(readBudget("dua setengah juta")?.maxIdr, 2_500_000);
+  assert.deepEqual(readBudget("2-3 juta"), { minIdr: 2_000_000, maxIdr: 3_000_000, kind: "range", isHard: false });
+  assert.equal(readBudget("800rb")?.maxIdr, 800_000);
   assert.equal(readBudget("main game 120 fps"), null);
 });
 
-test("kamus sinonim hanya menambah, tidak menimpa hasil model", () => {
+test("budget minimal (temuan PO 2 Desember 2026): batas bawah tidak terbaca sebagai batas atas", () => {
+  const min = (text: string) => readBudget(text);
+  for (const text of [
+    "Carikan HP dengan budget minimal 5 juta ke atas",
+    "Yang harganya mulai Rp5 juta apa saja?",
+    "hp di atas 5 juta",
+    "budget 5 juta ke atas",
+    "lebih dari 5jt",
+  ]) {
+    assert.deepEqual(min(text), { minIdr: 5_000_000, maxIdr: null, kind: "min", isHard: null }, text);
+  }
+  assert.deepEqual(min("Cari HP buat main game, budget 8 juta ke atas")?.minIdr, 8_000_000);
+  assert.deepEqual(min("minimal 5 juta, maksimal 7 juta"), { minIdr: 5_000_000, maxIdr: 7_000_000, kind: "range", isHard: true });
+  assert.deepEqual(min("antara 5 dan 7 juta"), { minIdr: 5_000_000, maxIdr: 7_000_000, kind: "range", isHard: false });
+  assert.deepEqual(min("3 juta ke bawah")?.kind, "max");
+  assert.deepEqual(min("minimal ada NFC, budget 3 juta")?.kind, "around", "\"minimal ada\" bukan batas harga");
+
+  // Model salah tangkap "mulai Rp5 juta" sebagai maksimal + prioritas harga.
+  const model: Collected = { ...EMPTY_COLLECTED, budgetIdr: 5_000_000, budgetIsHard: true, priorities: ["harga"] };
+  const hints = readHints("Yang harganya mulai Rp5 juta apa saja?");
+  const merged = guardPriceFocus([], mergeHints(model, hints), hints);
+  assert.equal(merged.budgetMinIdr, 5_000_000);
+  assert.equal(merged.budgetIdr, null, "angka yang sama tidak menjadi batas atas");
+  assert.deepEqual(merged.priorities, [], "prioritas harga karangan dibuang");
+  // Batas atas lama yang memang di atas batas bawah tetap dipakai.
+  const keep = mergeHints({ ...EMPTY_COLLECTED, budgetIdr: 10_000_000 }, readHints("minimal 5 juta"));
+  assert.deepEqual([keep.budgetMinIdr, keep.budgetIdr], [5_000_000, 10_000_000]);
+});
+
+test("budget di pesan dibaca kode, kamus lain hanya menambah", () => {
   const model: Collected = { ...EMPTY_COLLECTED, budgetIdr: 4_000_000, priorities: ["kamera"] };
   const merged = mergeHints(model, readHints("budget 3jt, baterai awet"));
-  assert.equal(merged.budgetIdr, 4_000_000, "budget dari model tetap");
+  assert.equal(merged.budgetIdr, 3_000_000, "angka budget yang tertulis menang atas tebakan model");
   assert.deepEqual(merged.priorities, ["kamera", "baterai"]);
+  const noBudget = mergeHints(model, readHints("baterai awet"));
+  assert.equal(noBudget.budgetIdr, 4_000_000, "tanpa angka di pesan, nilai model dipakai");
+});
+
+test("chip lanjutan dibuat dan dibaca kode: lebih murah, perbandingan", () => {
+  assert.ok(cheaperRequest("Yang lebih murah"));
+  assert.ok(!cheaperRequest("yang lebih murah dari samsung a56 apa"));
+  assert.deepEqual(cheaperBudget({ ...EMPTY_COLLECTED, budgetIdr: 5_000_000, budgetIsHard: false }), {
+    budgetIdr: 4_000_000,
+    budgetMinIdr: null,
+    budgetIsHard: false,
+  });
+  assert.deepEqual(cheaperBudget({ ...EMPTY_COLLECTED, budgetMinIdr: 8_000_000 }), {
+    budgetIdr: 8_000_000,
+    budgetMinIdr: null,
+    budgetIsHard: false,
+  });
+  const chips = refinementSuggestions({ ...EMPTY_COLLECTED, budgetMinIdr: 5_000_000 }, ["Xiaomi", "vivo"], [2, 3, 4], 3);
+  assert.equal(chips[0], COMPARE_CHIP);
+  assert.ok(!chips.some((chip) => /2 juta|3,5 juta/.test(chip)), "chip budget di bawah batas bawah tidak ditawarkan");
+  assert.ok(refinementSuggestions(EMPTY_COLLECTED, [], undefined, 1)[0] !== COMPARE_CHIP, "satu kartu tidak bisa dibandingkan");
 });
 
 test("kebijakan dialog VD-08: tampilkan dulu, budget tidak wajib, pertanyaan produk dan umum tidak dibelokkan ke budget", () => {
@@ -578,6 +636,24 @@ test("tanpa budget: tidak ada yang layak, tampilkan yang paling mendekati dan ka
   assert.match(result.notes[0]!, /paling mendekati/);
 });
 
+test("batas bawah: slot kartu diisi dari kelas terdekat, tetap termurah dulu", () => {
+  // "Main game, 8 juta ke atas": tinggal kelas 7-12 juta dan di atas 12 juta.
+  const atas = BY_SCORE.filter((c) => c.price !== null && c.price >= 8_000_000);
+  const once = arrangeWithoutBudget(atas, { activities: ["game"], priceOf: (c) => c.price, profileOf: (c) => c.profile, brandOf: (c) => c.brand });
+  assert.equal(once.frontCount, 2, "tanpa pengisian hanya dua kartu");
+  const filled = arrangeWithoutBudget(atas, {
+    activities: ["game"],
+    priceOf: (c) => c.price,
+    profileOf: (c) => c.profile,
+    brandOf: (c) => c.brand,
+    fill: true,
+  });
+  const names = filled.ordered.slice(0, filled.frontCount).map((c) => c.name);
+  assert.equal(names.length, 4);
+  assert.deepEqual(names.slice(0, 2), ["Poco X8 Pro Max", "iQOO 15R"], "kelas 7-12 juta dulu");
+  assert.deepEqual(names.slice(2).sort(), ["Reno15 Pro Max", "Z Fold8 Ultra"], "kelas di atas 12 juta di belakang");
+});
+
 test("chip merek: dari merek kandidat layak, dibaca kembali oleh kode", () => {
   const result = arrange(["kerja"]);
   assert.equal(result.brandOptions[0], "Xiaomi", "merek dengan pilihan layak terbanyak dulu");
@@ -682,4 +758,34 @@ test("Tanya AI: cadangan bank materi hanya untuk pertanyaan umum yang jelas", ()
   assert.equal(specQuestionFallback("carikan hp nfc 3 juta", false), null, "permintaan mencari");
   assert.equal(specQuestionFallback("nfc", false), null, "tanpa kata tanya, maksud tidak jelas");
   assert.equal(specQuestionFallback("bedanya apa ya?", false), null, "tidak cocok atribut mana pun");
+});
+
+test("mesin: batas bawah disaring keras dan tertulis sebagai aturan", () => {
+  const result = recommendFromCatalog(TRIO, NOW, needs({ budgetMinIdr: 2_600_000 }));
+  assert.deepEqual(names([...result.matches, ...result.staleMatches]), ["Alpha Segar"]);
+  assert.ok(result.appliedHardRules.includes("Harga mulai Rp2.600.000"));
+  assert.ok(!result.matches[0]!.reasons.some((reason) => /batas mulai/.test(reason.text)), "harga tidak diulang sebagai alasan");
+  const range = recommendFromCatalog(TRIO, NOW, needs({ budgetMinIdr: 2_400_000, budgetIdr: 2_900_000, budgetIsHard: false }));
+  assert.ok(!names(range.matches).includes("Gamma Usang"), "di bawah batas bawah tidak tampil");
+  assert.ok(names(range.matches).includes("Alpha Segar"));
+});
+
+import { candidateLabels } from "@/lib/assistant/candidate-labels";
+
+test("label fakta pembeda: fakta relatif, pemenang tunggal, urut menurut kebutuhan", () => {
+  const data = catalog([
+    { brand: "A", model: "Hemat", price: { idr: 2_000_000, ageHours: 1 }, specs: { batteryMah: 5000, refreshRateHz: 90 } },
+    { brand: "B", model: "Awet", price: { idr: 3_000_000, ageHours: 1 }, specs: { batteryMah: 7000, refreshRateHz: 120 } },
+    { brand: "C", model: "Halus", price: { idr: 4_000_000, ageHours: 1 }, specs: { batteryMah: 6000, refreshRateHz: 144 } },
+  ]);
+  const shown = recommendFromCatalog(data, NOW, needs()).matches;
+  const bySlug = (labels: Record<string, string>) =>
+    Object.fromEntries(shown.map((candidate) => [candidate.model, labels[candidate.slug] ?? null]));
+  const baterai = bySlug(candidateLabels(shown, { priorities: ["baterai"], activities: [] }));
+  assert.equal(baterai.Awet, "Baterai terbesar di hasil ini (7.000 mAh)");
+  assert.equal(baterai.Hemat, "Harga terendah di hasil ini");
+  assert.equal(baterai.Halus, "Layar paling halus di hasil ini (144 Hz)");
+  for (const label of Object.values(baterai)) assert.doesNotMatch(label ?? "", /terbaik|termurah|juara/i);
+  // Seri tidak memberi label; satu kartu tidak dibandingkan.
+  assert.deepEqual(candidateLabels(shown.slice(0, 1), { priorities: [], activities: [] }), {});
 });

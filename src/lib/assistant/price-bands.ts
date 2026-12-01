@@ -97,12 +97,20 @@ export function arrangeWithoutBudget<T>(
     profileOf,
     brandOf,
     brandLimit = true,
+    fill = false,
   }: {
     activities: readonly Activity[];
     priceOf: (candidate: T) => number | null;
     profileOf: (candidate: T) => CandidateProfile;
     brandOf: (candidate: T) => string;
     brandLimit?: boolean;
+    /**
+     * Isi slot kartu yang tersisa dengan kandidat layak berikutnya, mulai dari
+     * kelas termurah. Dipakai bila ada batas bawah ("8 juta ke atas"): kelas di
+     * atasnya tinggal sedikit, jadi satu per kelas hanya memberi 2 kartu, salah
+     * satunya ponsel lipat Rp32 juta (terukur 2 Desember 2026).
+     */
+    fill?: boolean;
   }
 ): Arranged<T> {
   const floors = activities.flatMap((activity) => {
@@ -130,26 +138,43 @@ export function arrangeWithoutBudget<T>(
     const front: T[] = [];
     const skipped: number[] = [];
     const perBrand = new Map<string, number>();
-    for (let band = 0; band <= maxBand && front.length < FRONT_LIMITS.cards; band++) {
+    const bandOf = new Map<T, number>();
+    const brandFree = (candidate: T) =>
+      !brandLimit || (perBrand.get(brandOf(candidate).toLowerCase()) ?? 0) < FRONT_LIMITS.perBrand;
+    const take = (candidate: T, band: number) => {
+      front.push(candidate);
+      bandOf.set(candidate, band);
+      const key = brandOf(candidate).toLowerCase();
+      perBrand.set(key, (perBrand.get(key) ?? 0) + 1);
+    };
+    // Kandidat layak satu kelas: foto mendahulukan HP dengan lensa
+    // ultrawide/telefoto tercatat; urutan mesin tetap dipakai di tiap kelompok.
+    const layakIn = (band: number) => {
       const inBand = byBand.get(band) ?? [];
-      if (inBand.length === 0) continue;
       const filtered = respectFloors ? inBand.filter(eligible) : inBand;
-      if (filtered.length === 0) {
+      return activities.includes("foto")
+        ? [...filtered.filter((c) => profileOf(c).extraLens === true), ...filtered.filter((c) => profileOf(c).extraLens !== true)]
+        : filtered;
+    };
+    for (let band = 0; band <= maxBand && front.length < FRONT_LIMITS.cards; band++) {
+      if ((byBand.get(band) ?? []).length === 0) continue;
+      const layak = layakIn(band);
+      if (layak.length === 0) {
         skipped.push(band);
         continue;
       }
-      // Foto: HP dengan lensa ultrawide/telefoto tercatat didahulukan di
-      // kelasnya; urutan mesin tetap dipakai di dalam tiap kelompok.
-      const layak = activities.includes("foto")
-        ? [...filtered.filter((c) => profileOf(c).extraLens === true), ...filtered.filter((c) => profileOf(c).extraLens !== true)]
-        : filtered;
-      const chosen = layak.find(
-        (candidate) => !brandLimit || (perBrand.get(brandOf(candidate).toLowerCase()) ?? 0) < FRONT_LIMITS.perBrand
-      );
-      if (!chosen) continue;
-      front.push(chosen);
-      const key = brandOf(chosen).toLowerCase();
-      perBrand.set(key, (perBrand.get(key) ?? 0) + 1);
+      const chosen = layak.find(brandFree);
+      if (chosen) take(chosen, band);
+    }
+    if (fill) {
+      for (let band = 0; band <= maxBand && front.length < FRONT_LIMITS.cards; band++) {
+        for (const candidate of layakIn(band)) {
+          if (front.length >= FRONT_LIMITS.cards) break;
+          if (!front.includes(candidate) && brandFree(candidate)) take(candidate, band);
+        }
+      }
+      // Setelah slot diisi, urut harga dari yang paling terjangkau.
+      front.sort((a, b) => (priceOf(a) ?? 0) - (priceOf(b) ?? 0) || bandOf.get(a)! - bandOf.get(b)!);
     }
     return { front, skipped };
   };

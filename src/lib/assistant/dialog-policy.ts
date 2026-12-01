@@ -69,6 +69,7 @@ export type TurnAction = "ask" | "search" | "product" | "missing-product" | "gen
 export function hasNeedSignal(collected: Collected): boolean {
   return (
     collected.budgetIdr !== null ||
+    collected.budgetMinIdr !== null ||
     collected.activities.length > 0 ||
     collected.priorities.length > 0 ||
     collected.brands.length > 0 ||
@@ -123,6 +124,34 @@ export function brandChipRequest(text: string): string | null {
 /** Chip merek paling banyak dua, supaya chip budget tetap ada. */
 const BRAND_CHIPS = 2;
 
+/** Dibaca `compareRequest`. */
+export const COMPARE_CHIP = "Bandingkan #1 dan #2";
+/** Dibaca `cheaperRequest`. */
+export const CHEAPER_CHIP = "Yang lebih murah";
+
+/** "Yang lebih murah" (chip atau ketikan singkat), dibaca kode. */
+export function cheaperRequest(text: string): boolean {
+  return /^(yang |yg |cari yang |ada yang )?lebih murah( lagi| dong| dikit)?\??$/i.test(text.trim());
+}
+
+/**
+ * Budget setelah "lebih murah": batas atas turun 20% (dibulatkan ke Rp100
+ * ribu). Dengan batas bawah saja, batas bawah dilepas dan menjadi batas atas
+ * kisaran, karena yang dicari kini di bawahnya.
+ */
+export function cheaperBudget(collected: Collected): Pick<Collected, "budgetIdr" | "budgetMinIdr" | "budgetIsHard"> {
+  const round = (value: number) => Math.max(100_000, Math.round(value / 100_000) * 100_000);
+  if (collected.budgetIdr !== null) {
+    const budgetIdr = round(collected.budgetIdr * 0.8);
+    const budgetMinIdr = collected.budgetMinIdr !== null && collected.budgetMinIdr < budgetIdr * 0.9 ? collected.budgetMinIdr : null;
+    return { budgetIdr, budgetMinIdr, budgetIsHard: collected.budgetIsHard };
+  }
+  if (collected.budgetMinIdr !== null) {
+    return { budgetIdr: collected.budgetMinIdr, budgetMinIdr: null, budgetIsHard: false };
+  }
+  return { budgetIdr: collected.budgetIdr, budgetMinIdr: collected.budgetMinIdr, budgetIsHard: collected.budgetIsHard };
+}
+
 /** Chip budget per kelas harga (indeks `PRICE_BAND_LIMITS` di price-bands.ts). */
 const BUDGET_CHIPS = [
   { band: 0, text: "Budget sekitar 2 juta" },
@@ -142,16 +171,25 @@ const BUDGET_CHIPS = [
  * `eligibleBands`: kelas harga yang punya HP layak (`arrangeWithoutBudget`).
  * Bila diisi, chip budget hanya untuk kelas itu, jadi "Budget sekitar 2 juta"
  * tidak ditawarkan untuk kerja atau game yang kelas termurahnya tidak layak.
+ *
+ * Sejak 2 Desember 2026 SEMUA chip hasil dibuat kode, dan setiap chip dibaca
+ * kode lagi saat diklik (perbandingan, merek, budget, "lebih murah"). Chip
+ * karangan penulis ("Yang harganya mulai Rp5 juta apa saja?") pernah dibaca
+ * model sebagai "maksimal 5 juta", sehingga hasilnya berlawanan.
  */
 export function refinementSuggestions(
   collected: Collected,
   brandOptions: readonly string[] = [],
-  eligibleBands?: readonly number[]
+  eligibleBands?: readonly number[],
+  /** Jumlah kartu bernomor yang tampil; dua atau lebih menawarkan perbandingan. */
+  shownCount = 0
 ): string[] {
   const out: string[] = [];
+  if (shownCount >= 2) out.push(COMPARE_CHIP);
   const brandChips = collected.brands.length === 0 ? brandOptions.slice(0, BRAND_CHIPS).map(brandChipText) : [];
   out.push(...brandChips);
-  // Tanpa budget, budget ditawarkan, bukan ditanyakan.
+  // Tanpa budget sama sekali, budget ditawarkan, bukan ditanyakan. Dengan
+  // batas bawah saja, kelas harga di bawahnya tidak ada di `eligibleBands`.
   if (collected.budgetIdr === null) {
     out.push(
       ...BUDGET_CHIPS.filter((chip) => eligibleBands === undefined || eligibleBands.includes(chip.band)).map(
@@ -159,7 +197,7 @@ export function refinementSuggestions(
       )
     );
   }
-  if (collected.budgetIdr !== null) out.push("Yang lebih murah");
+  if (collected.budgetIdr !== null || collected.budgetMinIdr !== null) out.push(CHEAPER_CHIP);
   if (collected.budgetIdr !== null && collected.budgetIsHard !== true) {
     out.push(`Maksimal ${formatIdr(collected.budgetIdr)}, jangan lewat`);
   }

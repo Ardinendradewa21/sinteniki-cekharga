@@ -85,6 +85,7 @@ const JSON_SCHEMA = {
       additionalProperties: false,
       required: [
         "budgetIdr",
+        "budgetMinIdr",
         "budgetIsHard",
         "activities",
         "priorities",
@@ -95,6 +96,7 @@ const JSON_SCHEMA = {
       ],
       properties: {
         budgetIdr: { type: ["integer", "null"] },
+        budgetMinIdr: { type: ["integer", "null"] },
         budgetIsHard: { type: ["boolean", "null"] },
         activities: { type: "array", items: { type: "string", enum: [...ACTIVITIES] } },
         priorities: { type: "array", items: { type: "string", enum: [...PRIORITIES] }, maxItems: 3 },
@@ -162,8 +164,9 @@ YANG TIDAK BOLEH, tanpa kecuali:
   Salah: ["Mau main game?"]
 
 DATA "kebutuhan" (selalu SELURUH yang terkumpul sejak awal, bukan hanya pesan terakhir):
-- budgetIdr: Rupiah bulat. "3jt"=3000000, "dua setengah juta"=2500000, "1,5 jt"=1500000, "2-3 juta"=3000000. Belum disebut = null. Jangan ditanyakan bila pengguna belum menyebutnya.
-- budgetIsHard: true bila tegas ("maksimal", "ga boleh lebih", "di bawah"), false bila kisaran ("sekitar", "3jtan", "2-3 juta"), null bila tidak jelas.
+- budgetIdr: BATAS ATAS atau budget kisaran, Rupiah bulat. "3jt"=3000000, "dua setengah juta"=2500000, "1,5 jt"=1500000. Belum disebut = null. Jangan ditanyakan bila pengguna belum menyebutnya.
+- budgetMinIdr: BATAS BAWAH, hanya bila pengguna menyebutnya: "minimal 5 juta", "mulai 5 juta", "di atas 5 juta", "8 juta ke atas" -> budgetMinIdr 5000000/8000000 dan budgetIdr null (jangan diisi angka yang sama). "2-3 juta" -> budgetMinIdr 2000000, budgetIdr 3000000. Selain itu null.
+- budgetIsHard: true bila batas atas tegas ("maksimal", "ga boleh lebih", "di bawah"), false bila kisaran ("sekitar", "3jtan", "2-3 juta"), null bila tidak jelas atau tidak ada batas atas. "Minimal" BUKAN "maksimal".
 - activities: dari ${menu(ACTIVITY_LABELS)}. Petakan bahasa sehari-hari: ML/FF/PUBG/Genshin = game; TikTok/konten/vlog/selfie = foto; ojol/driver = baterai + sosial-media; orang tua/anak sekolah = sosial-media; kantor/meeting = kerja.
 - priorities: sampai 3 dari ${menu(PRIORITY_LABELS)}, PALING PENTING DULU. "kamera bagus tapi baterai juga awet" = ["kamera", "baterai"]. "Genshin rata kanan" menyiratkan performa. "layar gede" = layar.
 - requirements: dari ${menu(REQUIREMENT_LABELS)}. Syarat mati yang membuang kandidat; isi HANYA bila pengguna mewajibkan ("harus", "wajib", "pokoknya"). "Tahan air" = tahan-air, "colokan headset" = jack-audio, "zoom" = telefoto, "fast charging" = charging-cepat.
@@ -171,7 +174,7 @@ DATA "kebutuhan" (selalu SELURUH yang terkumpul sejak awal, bukan hanya pesan te
 Daftar di atas adalah MENU, bukan checklist. Array kosong untuk yang belum disebut.
 
 PENYEMPURNAAN setelah hasil tampil:
-- "lebih murah" atau "kemahalan": turunkan budgetIdr sekitar 20% dari budget sekarang (bila belum ada budget, biarkan null).
+- "lebih murah" atau "kemahalan": turunkan budgetIdr sekitar 20% dari budget sekarang (bila belum ada budget, biarkan null). Kata "murah" di sini tidak menambah prioritas harga.
 - "naikin dikit budgetnya": naikkan sekitar 20%.
 - "selain X" atau "jangan X": tambahkan ke avoidBrands. "ga usah NFC": hapus nfc dari requirements.
 - "maksimal sekian, jangan lewat": budgetIdr sekian, budgetIsHard true.
@@ -301,6 +304,8 @@ export async function runChatTurn(
 
     const parsed = turnSchema.safeParse(normalizeBrands(JSON.parse(raw)));
     if (!parsed.success) {
+      // Hanya jalur field yang gagal, tanpa isi (PRD §10: isi percakapan tidak dicatat).
+      console.warn("[ai] keluaran pemahaman ditolak skema:", parsed.error.issues.map((issue) => issue.path.join(".")).join(", "));
       return { ok: false, reason: "Jawaban model tidak sesuai bentuk yang diharapkan." };
     }
 

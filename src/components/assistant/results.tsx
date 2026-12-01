@@ -36,30 +36,35 @@ function CardList({
   now,
   numberOf,
   compact,
+  labels = {},
 }: {
   candidates: Candidate[];
   now: Date;
   numberOf: Map<Candidate, number>;
   compact: boolean;
+  labels?: Record<string, string>;
 }) {
   const visible = compact ? candidates.slice(0, COMPACT_VISIBLE) : candidates;
   const rest = compact ? candidates.slice(COMPACT_VISIBLE) : [];
+  const card = (candidate: Candidate) => (
+    <RecommendationCard
+      key={candidate.slug}
+      candidate={candidate}
+      now={now}
+      number={numberOf.get(candidate)}
+      label={labels[candidate.slug]}
+    />
+  );
   return (
     <>
-      <div className="mt-5 space-y-4">
-        {visible.map((candidate) => (
-          <RecommendationCard key={candidate.slug} candidate={candidate} now={now} number={numberOf.get(candidate)} />
-        ))}
-      </div>
+      <div className={compact ? "mt-3 space-y-3" : "mt-5 space-y-4"}>{visible.map(card)}</div>
       {rest.length > 0 ? (
         <details className="mt-4">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand-text">
             Lihat {rest.length} kandidat lain
           </summary>
-          <div className="mt-3 space-y-4">
-            {rest.map((candidate) => (
-              <RecommendationCard key={candidate.slug} candidate={candidate} now={now} number={numberOf.get(candidate)} />
-            ))}
+          <div className="mt-3 space-y-3">
+            {rest.map(card)}
           </div>
         </details>
       ) : null}
@@ -90,8 +95,13 @@ export function AssistantResults({
   const numberOf = new Map(numberCandidates(result).map((entry) => [entry.candidate, entry.number]));
 
   return (
-    <div className={compact ? "mt-5 space-y-6" : "mt-8 space-y-8 border-t border-border pt-8"}>
-      {result.appliedHardRules.length > 0 ? (
+    <div className={compact ? "mt-4 space-y-4" : "mt-8 space-y-8 border-t border-border pt-8"}>
+      {result.appliedHardRules.length > 0 && compact ? (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">Disaring: </span>
+          {result.appliedHardRules.join(" · ")}
+        </p>
+      ) : result.appliedHardRules.length > 0 ? (
         <div className="rounded-2xl border border-border bg-card p-5">
           <h2 className="heading-label text-foreground">Syarat wajib yang dipakai menyaring</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -117,12 +127,14 @@ export function AssistantResults({
               ? "Satu kandidat yang memenuhi syaratmu"
               : `${count(result.matches.length, totals.matches)} kandidat yang memenuhi syaratmu`}
           </h2>
-          <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
-            {result.eligibleBands !== undefined
-              ? "Satu HP per kelas harga, dari yang paling terjangkau. Ini bukan peringkat kualitas."
-              : "Urutan di bawah mengikuti prioritasmu, bukan peringkat kualitas."}
+          <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted-foreground">
+            {result.fromFloor
+              ? "Diurutkan dari harga paling terjangkau di atas batas bawahmu. Ini bukan peringkat kualitas."
+              : result.eligibleBands !== undefined
+                ? "Satu HP per kelas harga, dari yang paling terjangkau. Ini bukan peringkat kualitas."
+                : "Urutan di bawah mengikuti prioritasmu, bukan peringkat kualitas."}
           </p>
-          <CardList candidates={result.matches} now={now} numberOf={numberOf} compact={compact} />
+          <CardList candidates={result.matches} now={now} numberOf={numberOf} compact={compact} labels={result.labels} />
         </section>
       ) : null}
 

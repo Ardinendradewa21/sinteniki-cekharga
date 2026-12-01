@@ -1,5 +1,6 @@
 import { PARAM } from "@/lib/catalog/search-params";
 import { buildNeedsHref, type UserNeeds } from "@/lib/assistant/needs";
+import { candidateLabels } from "@/lib/assistant/candidate-labels";
 import type { Candidate, RecommendationResult } from "@/lib/assistant/recommend";
 
 /**
@@ -37,6 +38,8 @@ export type ResultView = {
   catalogHref: string | null;
   /** Tautan hasil yang bisa dibagikan: hanya kebutuhan terstruktur, tanpa isi percakapan. */
   shareHref: string;
+  /** Label fakta pembeda per slug kandidat cocok yang tampil (candidate-labels.ts). */
+  labels?: Record<string, string>;
   /** Merek yang punya kandidat layak, untuk chip "Harus merek …" (jalur chat tanpa merek). */
   brandOptions?: string[];
   /**
@@ -44,10 +47,13 @@ export type ResultView = {
    * HP layak, untuk chip budget dan teks di atas kartu.
    */
   eligibleBands?: number[];
+  /** Ada batas bawah: kartu diisi dari harga paling terjangkau di atas batas itu. */
+  fromFloor?: boolean;
 };
 
 function buildCatalogHref(needs: UserNeeds): string {
   const params = new URLSearchParams();
+  if (needs.budgetMinIdr !== null) params.set(PARAM.minPrice, String(needs.budgetMinIdr));
   if (needs.budgetIdr !== null && needs.budgetIsHard) {
     params.set(PARAM.maxPrice, String(needs.budgetIdr));
   }
@@ -68,8 +74,10 @@ export function toResultView(
     result.matches.length > matchLimit ||
     result.staleMatches.length > RESULT_LIMITS.staleMatches;
 
+  const matches = result.matches.slice(0, matchLimit);
   return {
-    matches: result.matches.slice(0, matchLimit),
+    labels: candidateLabels(matches, needs),
+    matches,
     staleMatches: result.staleMatches.slice(0, RESULT_LIMITS.staleMatches),
     overBudget: result.overBudget.slice(0, RESULT_LIMITS.overBudget),
     exclusions: result.exclusions.slice(0, RESULT_LIMITS.exclusions),

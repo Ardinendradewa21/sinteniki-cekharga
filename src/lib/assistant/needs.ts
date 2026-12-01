@@ -30,6 +30,8 @@ const BRAND_MAX_COUNT = 8;
 
 export const NEEDS_PARAM = {
   budget: "budget",
+  /** Batas bawah harga ("minimal 5 juta"), 2 Desember 2026. */
+  budgetMin: "budget_min",
   budgetIsHard: "budget_wajib",
   activities: "kegiatan",
   requirements: "wajib",
@@ -81,6 +83,11 @@ const needsSchema = z.object({
   /** `null` = belum ditanyakan atau sengaja dilewati. */
   budgetIdr: z.coerce.number().int().positive().nullable().catch(null),
   /**
+   * Batas bawah harga. Selalu disaring keras: "minimal 5 juta" berarti HP di
+   * bawah 5 juta tidak ditampilkan. `null` = tidak ada batas bawah.
+   */
+  budgetMinIdr: z.coerce.number().int().positive().nullable().catch(null),
+  /**
    * Apakah budget adalah batas keras. `null` berarti belum dijawab, dan itu
    * BUKAN sama dengan "tidak wajib": selama masih null, pertanyaannya belum
    * selesai dan asisten belum boleh menyaring berdasarkan budget.
@@ -129,6 +136,7 @@ export function parseNeeds(
 ): UserNeeds {
   const parsed = needsSchema.parse({
     budgetIdr: toList(raw[NEEDS_PARAM.budget])[0],
+    budgetMinIdr: toList(raw[NEEDS_PARAM.budgetMin])[0],
     budgetIsHard: toList(raw[NEEDS_PARAM.budgetIsHard])[0],
     activities: toList(raw[NEEDS_PARAM.activities]),
     requirements: toList(raw[NEEDS_PARAM.requirements]),
@@ -155,8 +163,9 @@ export type NeedsStep =
   | "done";
 
 export function nextStep(needs: UserNeeds): NeedsStep {
-  if (needs.budgetIdr === null) return "budget";
-  if (needs.budgetIsHard === null) return "budget-hard";
+  // Batas bawah saja (dari tautan hasil chat) sudah menjawab soal budget.
+  if (needs.budgetIdr === null && needs.budgetMinIdr === null) return "budget";
+  if (needs.budgetIdr !== null && needs.budgetIsHard === null) return "budget-hard";
   if (needs.activities.length === 0) return "activities";
   if (needs.priority === null) return "priority";
   // Kebutuhan khusus ditanyakan terakhir karena jawabannya boleh "tidak ada",
@@ -186,6 +195,9 @@ export function buildNeedsHref(
 
   if (next.budgetIdr !== null) {
     parts.push(`${NEEDS_PARAM.budget}=${next.budgetIdr}`);
+  }
+  if (next.budgetMinIdr !== null) {
+    parts.push(`${NEEDS_PARAM.budgetMin}=${next.budgetMinIdr}`);
   }
   if (next.budgetIsHard !== null) {
     parts.push(
