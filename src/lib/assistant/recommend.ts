@@ -8,6 +8,7 @@ import {
 import { formatIdr, resolveVariantPrice } from "@/lib/catalog/pricing";
 import type { PriceResolution } from "@/lib/catalog/pricing";
 import type { CatalogDataset, Product, ProductSpecs, Variant } from "@/lib/catalog/schema";
+import { isOfficialWarranty, normalizeWarranty } from "@/lib/catalog/warranty";
 import { PRICING_POLICY } from "@/lib/config";
 import {
   REQUIREMENT_LABELS,
@@ -84,6 +85,16 @@ export type Candidate = {
   overBudgetByIdr: number | null;
   /** Data tercatat untuk kelayakan per kegunaan saat tanpa budget (price-bands.ts). */
   profile: CandidateProfile;
+  /** Angka tercatat untuk label fakta pembeda di kartu (candidate-labels.ts). null = belum tercatat. */
+  facts: CandidateFacts;
+};
+
+export type CandidateFacts = {
+  batteryMah: number | null;
+  chargingWatt: number | null;
+  refreshRateHz: number | null;
+  weightGrams: number | null;
+  hasTelephoto: boolean | null;
 };
 
 export type RecommendationResult = {
@@ -233,6 +244,22 @@ function budgetFact(price: Exclude<PriceResolution, { status: "unavailable" }>, 
     : `${label} ${formatIdr(price.priceIdr)}, masih di kisaran budget ${formatIdr(budgetIdr)}`;
 }
 
+/**
+ * Penawaran yang dihitung bergaransi resmi Indonesia (keputusan PO 23 November
+ * 2026): dijual situs resmi merek, atau kolom garansinya menyebut garansi
+ * resmi. Dulu syarat ini hanya membaca `variants.region`, yang terisi 13 dari
+ * 282 varian, sehingga hanya 6 dari 81 produk lolos. Toko retail seperti
+ * Erafone dan Digimap baru dihitung bila kolom garansinya terisi. Teks
+ * garansi dibakukan dulu: "Tanpa garansi resmi (internasional)" bukan resmi.
+ */
+export function isOfficialWarrantyOffer(
+  offer: { storeId: string | null; warranty: string | null },
+  storeKinds: ReadonlyMap<string, string>
+): boolean {
+  if (offer.storeId !== null && storeKinds.get(offer.storeId) === "official") return true;
+  return isOfficialWarranty(normalizeWarranty(offer.warranty));
+}
+
 function sameBrand(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
@@ -286,6 +313,9 @@ export function recommendFromCatalog(
   const brandsOnly = needs.brandsOnly && wantedBrands.length > 0;
 
   const appliedHardRules: string[] = [];
+  if (needs.budgetMinIdr !== null) {
+    appliedHardRules.push(`Harga mulai ${formatIdr(needs.budgetMinIdr)}`);
+  }
   if (needs.budgetIdr !== null && needs.budgetIsHard) {
     appliedHardRules.push(
       `Harga tidak boleh melebihi ${needs.budgetIdr.toLocaleString("id-ID")} rupiah`
@@ -305,6 +335,12 @@ export function recommendFromCatalog(
   const exclusions: { name: string; reason: string }[] = [];
   const matchPending: Pending[] = [];
   const stalePending: Pending[] = [];
+
+  const wantsOfficialWarranty = needs.requirements.includes("garansi-resmi");
+  const storeKinds = new Map(catalog.stores.map((store) => [store.id, store.kind]));
+  const officialOffers = wantsOfficialWarranty
+    ? catalog.offers.filter((offer) => isOfficialWarrantyOffer(offer, storeKinds))
+    : [];
 
   catalog.products.forEach((product: Product, order: number) => {
     const name = `${product.brand} ${product.model}`;
@@ -340,7 +376,7 @@ export function recommendFromCatalog(
     // memenuhi syarat memang tidak layak ditawarkan.
     const eligibleVariants = catalog.variants.filter((variant) => {
       if (variant.productId !== product.id) return false;
-      if (needs.requirements.includes("garansi-resmi") && variant.region === null) {
+      if (wantsOfficialWarranty && variant.region === null && !officialOffers.some((offer) => offer.variantId === variant.id)) {
         return false;
       }
       if (needs.requirements.includes("ram-8") && variant.ramGb < 8) return false;
@@ -358,9 +394,17 @@ export function recommendFromCatalog(
       return;
     }
 
+    // Dengan syarat garansi resmi, harga hanya dari penawaran resmi, kecuali
+    // variannya sendiri sudah ditandai bergaransi resmi.
     const picked = bestPricedVariant(
       eligibleVariants,
-      catalog.offers,
+      wantsOfficialWarranty
+        ? catalog.offers.filter(
+            (offer) =>
+              isOfficialWarrantyOffer(offer, storeKinds) ||
+              eligibleVariants.some((variant) => variant.id === offer.variantId && variant.region !== null)
+          )
+        : catalog.offers,
       catalog.priceObservations,
       catalog.priceChecks,
       now
@@ -437,6 +481,9 @@ export function recommendFromCatalog(
       });
     }
     reasons.push(...specReasons);
+    if (wantsOfficialWarranty && price.status !== "unavailable") {
+      reasons.push({ kind: "fact", text: "Harga diambil dari penawaran bergaransi resmi Indonesia", source: null });
+    }
 
     // Kutipan reviewer dipakai untuk hal yang memang tidak bisa disimpulkan dari
     // angka. Selalu membawa nama channel sebagai sumber.
@@ -509,6 +556,13 @@ export function recommendFromCatalog(
               ? null
               : false,
       },
+      facts: {
+        batteryMah: specs.batteryMah,
+        chargingWatt: specs.chargingWatt,
+        refreshRateHz: specs.refreshRateHz,
+        weightGrams: specs.weightGrams,
+        hasTelephoto: specs.cameraHasTelephoto,
+      },
     };
 
     const pending: Pending = {
@@ -517,6 +571,7 @@ export function recommendFromCatalog(
       input: {
         specs,
         ramGb: variant.ramGb,
+        storageGb: variant.storageGb,
         priceIdr: price.status === "unavailable" ? null : price.priceIdr,
         hasCameraReview: catalog.reviews.some(
           (review) => review.productId === product.id && review.aspect === "kamera"
@@ -525,6 +580,17 @@ export function recommendFromCatalog(
       fit: 1,
       preferredBrand,
     };
+
+    /*
+      Batas bawah ("minimal 5 juta", keputusan PO 2 Desember 2026) selalu
+      disaring keras: HP di bawahnya memang tidak diminta. Harga yang belum
+      diketahui tidak bisa dibuktikan di atas batas, jadi ikut tidak tampil.
+      Tidak dicatat satu per satu di pengecualian; aturannya sudah tertulis di
+      `appliedHardRules`, seperti penyaring merek.
+    */
+    // Tanpa alasan "harga sesuai batas" per kartu: harga sudah tampil di kartu
+    // dan aturannya di baris "Disaring", jadi poin itu hanya mengulang.
+    if (needs.budgetMinIdr !== null && (price.status === "unavailable" || price.priceIdr < needs.budgetMinIdr)) return;
 
     // Penyaring budget dijalankan paling akhir supaya kandidat yang lolos semua
     // syarat lain tetap bisa ditawarkan sebagai alternatif berlabel.

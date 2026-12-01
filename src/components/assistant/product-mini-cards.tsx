@@ -41,7 +41,10 @@ export function ProductMiniCards({
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-foreground">{product.name}</span>
+                <span className="block text-sm font-bold text-foreground">
+                  {product.number ? <span className="mr-1.5 text-muted-foreground">#{product.number}</span> : null}
+                  {product.name}
+                </span>
                 <CardPriceValue price={product.price} className="mt-0.5 block" />
                 <CardPriceMeta price={product.price} referenceVariant={product.variantLabel} now={now} className="mt-1" />
               </span>

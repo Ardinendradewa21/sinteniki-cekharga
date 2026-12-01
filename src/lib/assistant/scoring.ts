@@ -52,6 +52,7 @@ const ACTIVITY_FEATURES: Record<Activity, Partial<Record<Feature, number>>> = {
 export type ScoreInput = {
   specs: ProductSpecs;
   ramGb: number;
+  storageGb: number;
   /** Harga yang dipakai mengurutkan (segar atau terakhir tercatat); null = tidak diketahui. */
   priceIdr: number | null;
   /** Ada ringkasan reviewer beraspek kamera untuk produk ini. */
@@ -66,6 +67,7 @@ type ScoreContext = {
   weight: Range | null;
   price: Range | null;
   ram: Range | null;
+  storage: Range | null;
   display: Range | null;
   year: Range | null;
 };
@@ -91,6 +93,7 @@ export function buildScoreContext(inputs: readonly ScoreInput[]): ScoreContext {
     weight: rangeOf(inputs.map((input) => input.specs.weightGrams)),
     price: rangeOf(inputs.map((input) => input.priceIdr)),
     ram: rangeOf(inputs.map((input) => input.ramGb)),
+    storage: rangeOf(inputs.map((input) => input.storageGb)),
     display: rangeOf(inputs.map((input) => input.specs.displayInches)),
     year: rangeOf(inputs.map((input) => input.specs.releaseYear)),
   };
@@ -123,6 +126,12 @@ export function featureScores(input: ScoreInput, context: ScoreContext): Record<
       (normalize(specs.displayInches, context.display) ?? 0.5) * 0.2
     : UNKNOWN;
 
+  // Memori: RAM untuk multitasking, penyimpanan untuk berkas kerja. Dulu hanya
+  // RAM, padahal penyimpanan varian selalu tercatat.
+  const ram = normalize(input.ramGb, context.ram);
+  const storage = normalize(input.storageGb, context.storage);
+  const memori = ram === null && storage === null ? UNKNOWN : (ram ?? UNKNOWN) * 0.6 + (storage ?? UNKNOWN) * 0.4;
+
   return {
     performa: tier === null ? UNKNOWN : tier / 5,
     baterai,
@@ -130,7 +139,7 @@ export function featureScores(input: ScoreInput, context: ScoreContext): Record<
     layar,
     ringan: normalize(specs.weightGrams, context.weight, true) ?? UNKNOWN,
     harga: normalize(input.priceIdr, context.price, true) ?? UNKNOWN,
-    memori: normalize(input.ramGb, context.ram) ?? UNKNOWN,
+    memori,
   };
 }
 

@@ -68,6 +68,7 @@ for (const item of kasus) {
   };
   const h = item.harap;
   if (h.budgetIdr !== undefined) check(`budget ${got.budgetIdr}`, got.budgetIdr === h.budgetIdr);
+  if (h.budgetMinIdr !== undefined) check(`budgetMin ${got.budgetMinIdr}`, got.budgetMinIdr === h.budgetMinIdr);
   if (h.budgetIsHard !== undefined) check(`budgetIsHard ${got.budgetIsHard}`, got.budgetIsHard === h.budgetIsHard);
   if (h.activities) check(`activities ${got.activities.join("+")}`, includesAll(got.activities, h.activities));
   if (h.priorities_awal) check(`prioritas awal ${got.priorities[0]}`, got.priorities[0] === h.priorities_awal);

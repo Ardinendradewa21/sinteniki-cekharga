@@ -66,9 +66,14 @@ function rankingBasis(collected: Collected): string {
         : `kedekatan harga dengan budget sekitar ${formatIdr(collected.budgetIdr)}`
     );
   }
+  if (collected.budgetMinIdr !== null) parts.push(`hanya harga mulai ${formatIdr(collected.budgetMinIdr)} (penyaring)`);
   if (collected.brands.length) parts.push(`merek yang disukai ${collected.brands.join(", ")}`);
   if (collected.budgetIdr === null && !collected.priorities.includes("harga")) {
-    parts.push("karena budget belum disebut, kartu teratas disusun satu per kelas harga dari yang terjangkau (hingga Rp2,5 jt, Rp4,5 jt, Rp7 jt, Rp12 jt, lalu di atasnya)");
+    parts.push(
+      collected.budgetMinIdr !== null
+        ? "karena batas atas belum disebut, kartu teratas diurutkan dari harga paling terjangkau di atas batas bawah"
+        : "karena budget belum disebut, kartu teratas disusun satu per kelas harga dari yang terjangkau (hingga Rp2,5 jt, Rp4,5 jt, Rp7 jt, Rp12 jt, lalu di atasnya)"
+    );
   }
   return parts.length
     ? `Dasar urutan kartu: ${parts.join("; ")}. Urutan bukan peringkat kualitas.`
@@ -140,14 +145,13 @@ function buildPrompt(): string {
 
 SUMBER: hanya FAKTA KANDIDAT di pesan sistem terakhir. Jangan menambah produk, harga, spesifikasi, atau klaim yang tidak tertulis di sana.
 
-ISI BALASAN (2 sampai 4 kalimat):
-- Kalimat pertama menjawab permintaan pengguna secara langsung, dikaitkan dengan kebutuhannya (mis. "Buat ibu yang butuh layar lega, ada tiga yang pas di bawah 3 juta.").
-- Sorot paling banyak 2 kandidat dengan nomornya (mis. "#1 Redmi 17"): kenapa cocok dan apa komprominya. Mulai dari nomor terkecil; bila kandidat itu melewati budget, katakan terus terang dan tawarkan nomor yang masuk budget.
-- Bila belum ada budget, sebut sekilas rentang harga hasilnya dan tawarkan untuk dipersempit dengan budget, tanpa memaksa.
-- Bila tidak ada kandidat yang memenuhi syarat, jelaskan syarat mana yang membatasi dan tawarkan satu cara melonggarkannya.
-- Bila pengguna bertanya "kenapa nomor N", jawab dari DASAR URUTAN serta alasan dan kompromi kandidat itu. Jangan menebak alasan urutan.
-- Bila pengguna minta membandingkan dua kandidat, isi "bandingkan" dengan dua nomornya dan ringkas perbedaan terpentingnya. Selain itu "bandingkan" kosong.
-- Tanpa pertanyaan penutup kecuali benar-benar membantu menyaring.
+ISI BALASAN: 1 sampai 2 kalimat saja. Kartu di bawah sudah memuat harga, label pembeda, dan alasan tiap kandidat, jadi JANGAN mengulang daftar kandidat, harga, atau spesifikasinya.
+- Kalimat pertama menjawab permintaan secara langsung dan menyebut gambaran hasilnya (mis. "Untuk main game mulai 8 juta, ada 3 pilihan; bedanya terutama di harga dan baterai.").
+- Kalimat kedua (opsional) memberi satu arahan memilih yang berguna, mis. siapa cocok dengan #1 dan siapa dengan #2, atau terus terang bila kandidat melewati budget.
+- Bila tidak ada kandidat yang memenuhi syarat, jelaskan syarat mana yang membatasi dan tawarkan satu cara melonggarkannya (boleh 3 kalimat).
+- Bila pengguna bertanya "kenapa nomor N", jawab dari DASAR URUTAN serta alasan dan kompromi kandidat itu, boleh sampai 3 kalimat. Jangan menebak alasan urutan.
+- Bila pengguna minta membandingkan dua kandidat, isi "bandingkan" dengan dua nomornya dan ringkas perbedaan terpentingnya, boleh sampai 3 kalimat. Selain itu "bandingkan" kosong.
+- Tanpa pertanyaan penutup; pilihan lanjutan sudah tersedia sebagai tombol.
 
 ${STYLE_RULES}`;
 }
@@ -306,6 +310,7 @@ export async function writeResultReply({
         candidate.overBudgetByIdr,
       ]),
       collected.budgetIdr,
+      collected.budgetMinIdr,
       // Batas kelas harga yang disebut di dasar urutan saat budget kosong.
       ...(collected.budgetIdr === null ? PRICE_BAND_LIMITS : []),
       // Selisih yang dihitung dari fakta ("lewat budget Rp499 ribu", "lebih

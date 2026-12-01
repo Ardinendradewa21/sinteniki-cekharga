@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  useActionState,
+  useEffect,
+  useLayoutEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowUp01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 
@@ -97,7 +106,7 @@ export function AssistantChat({
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const retryRef = useRef<HTMLInputElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const lastUserRef = useRef<HTMLDivElement>(null);
   const kosong = messages.length === 0;
   const [, startWrite] = useTransition();
   const sentTicket = useRef<string | null>(null);
@@ -125,10 +134,32 @@ export function AssistantChat({
     input.focus();
   }, [initialMessage]);
 
-  // Menggulir ke pesan terbaru setelah giliran selesai atau saat menunggu.
+  /*
+    Gulir (perbaikan 2 Desember 2026): dulu halaman digulir ke DASAR setiap
+    kali kartu atau penjelasan datang, jadi layar meloncat dua kali dan
+    pengguna mendarat di bawah daftar kartu, melewati jawabannya. Sekarang
+    hanya SEKALI saat pengguna mengirim: pesannya dibawa ke atas layar, lalu
+    jawaban dan kartu tumbuh di bawahnya tanpa layar bergerak sendiri.
+  */
+  const lastUserIndex = messages.findLastIndex((message) => message.role === "user");
+  const scrolledFor = useRef(-1);
   useEffect(() => {
-    if (!kosong) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, state.result, state.products, pending, kosong]);
+    if (kosong || lastUserIndex < 0 || scrolledFor.current === lastUserIndex) return;
+    scrolledFor.current = lastUserIndex;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lastUserRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [lastUserIndex, kosong]);
+
+  // Saat hasil baru tiba, kartu lama di atas dilipat menjadi cuplikan dan
+  // tingginya menyusut (terukur 718 px). Pesan pengguna ditahan di posisinya
+  // sebelum layar dilukis, supaya tidak terasa meloncat.
+  const pastCount = state.pastCards?.length ?? 0;
+  useLayoutEffect(() => {
+    if (pastCount === 0 || scrolledFor.current !== lastUserIndex) return;
+    lastUserRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+    // Hanya saat jumlah cuplikan bertambah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pastCount]);
 
   function autoSize() {
     const input = inputRef.current;
@@ -307,7 +338,12 @@ export function AssistantChat({
             pesan yang menggantikannya, jadi kartunya tidak dipasang ulang. */}
         {(waitingWrite ? [...messages, { role: "assistant" as const, content: "" }] : messages).map((message, index) =>
           message.role === "user" ? (
-            <div key={`u-${index}`} className="flex justify-end">
+            <div
+              key={`u-${index}`}
+              ref={index === lastUserIndex ? lastUserRef : undefined}
+              // Jarak dari atas layar: header menempel (--header-h) + napas.
+              className="flex scroll-mt-[calc(var(--header-h,4rem)+1.5rem)] justify-end"
+            >
               <p className="max-w-[85%] rounded-3xl rounded-br-lg bg-muted px-4 py-2.5 text-base leading-relaxed whitespace-pre-wrap text-foreground">
                 {message.content}
               </p>
@@ -324,6 +360,21 @@ export function AssistantChat({
                     Data sudah ketemu, menulis penjelasannya
                   </p>
                 )}
+
+                {/* Kartu giliran lama: ringkas dan bernomor, supaya "#2" di
+                    balasan di atas tetap merujuk ke sesuatu yang terlihat. */}
+                {(state.pastCards ?? [])
+                  .filter((entry) => entry.index === index)
+                  .map((entry) => (
+                    <details key={`past-${entry.index}`} className="mt-3 rounded-2xl border border-border px-4 py-1">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-foreground">
+                        Kartu di jawaban ini ({entry.cards.length})
+                      </summary>
+                      <div className="pb-3">
+                        <ProductMiniCards products={entry.cards} compareHref={null} now={now} />
+                      </div>
+                    </details>
+                  ))}
 
                 {state.products && state.productsIndex === index ? (
                   <ArrivalStagger key={`p-${index}`}>
@@ -385,7 +436,6 @@ export function AssistantChat({
           </div>
         ) : null}
 
-        <div ref={bottomRef} />
       </div>
 
       {composer}
@@ -439,7 +489,13 @@ function ringkasKebutuhan(state: ChatState): string[] {
   const c = state.collected;
   const chips: string[] = [];
 
-  if (c.budgetIdr !== null) {
+  // State lama (sebelum 2 Des 2026) tidak punya budgetMinIdr.
+  const min = c.budgetMinIdr ?? null;
+  if (min !== null && c.budgetIdr !== null) {
+    chips.push(`${formatIdr(min)} sampai ${formatIdr(c.budgetIdr)}`);
+  } else if (min !== null) {
+    chips.push(`Mulai ${formatIdr(min)}`);
+  } else if (c.budgetIdr !== null) {
     chips.push(c.budgetIsHard ? `Maksimal ${formatIdr(c.budgetIdr)}` : `Sekitar ${formatIdr(c.budgetIdr)}`);
   }
   for (const a of c.activities) chips.push(ACTIVITY_LABELS[a]);

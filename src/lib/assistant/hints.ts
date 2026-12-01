@@ -22,8 +22,13 @@ type Activity = (typeof ACTIVITIES)[number];
 type Priority = (typeof PRIORITIES)[number];
 
 type Hints = {
+  /** Batas atas atau budget kisaran. */
   budgetIdr: number | null;
+  /** Batas bawah ("minimal 5 juta", "8 juta ke atas", "5-7 juta"). */
+  budgetMinIdr: number | null;
   budgetIsHard: boolean | null;
+  /** Jenis budget yang DISEBUT di pesan ini; null bila tidak ada angka budget. */
+  budgetKind: BudgetKind | null;
   activities: Activity[];
   priorities: Priority[];
   requirements: Requirement[];
@@ -88,25 +93,78 @@ const WORD_NUMBERS: Record<string, number> = {
 };
 
 /**
- * Budget dari teks. Rentang ("2-3 juta") memakai batas atasnya sebagai budget
- * kisaran. Mengembalikan null bila tidak ada angka Rupiah yang jelas.
+ * Jenis budget (keputusan PO 2 Desember 2026): "minimal 5 juta ke atas"
+ * dulu terbaca "sekitar 5 juta" atau bahkan "maksimal 5 juta", sehingga
+ * yang muncul HP di bawah 5 juta.
+ * - min    "minimal 5 juta", "mulai 5 juta", "di atas 5 juta", "8 juta ke atas"
+ * - max    "maksimal 3 juta", "di bawah 3 juta", "3 juta ke bawah"
+ * - range  "5-7 juta", "antara 5 dan 7 juta"
+ * - around "3 jutaan", "sekitar 3 juta", "budget 3 juta"
  */
-export function readBudget(text: string): { budgetIdr: number; isRange: boolean } | null {
-  const t = text.toLowerCase().replace(/rp\.?\s*/g, "");
-  const range = t.match(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)?\s*(?:-|sampai|s\/d|hingga|ke)\s*(\d+(?:[.,]\d+)?)\s*(jt|juta|jtan|jutaan)\b/);
-  if (range) return { budgetIdr: Math.round(Number(range[2]!.replace(",", ".")) * 1_000_000), isRange: true };
-  const juta = t.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|jtan|jutaan)\b/);
-  if (juta) return { budgetIdr: Math.round(Number(juta[1]!.replace(",", ".")) * 1_000_000), isRange: false };
-  const ribu = t.match(/(\d{3,})\s*(rb|ribu|k)\b/);
-  if (ribu) return { budgetIdr: Number(ribu[1]) * 1_000, isRange: false };
-  const full = t.match(/\b(\d{1,3}(?:[.,]\d{3}){2,})\b/);
-  if (full) return { budgetIdr: Number(full[1]!.replace(/[.,]/g, "")), isRange: false };
-  const words = t.match(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sejuta)( setengah)?( juta)?\b/);
-  if (words && (words[3] || words[1] === "sejuta")) {
-    const base = WORD_NUMBERS[words[1]!]!;
-    return { budgetIdr: Math.round((base + (words[2] ? 0.5 : 0)) * 1_000_000), isRange: false };
-  }
+export type BudgetKind = "min" | "max" | "range" | "around";
+export type BudgetRead = { minIdr: number | null; maxIdr: number | null; kind: BudgetKind; isHard: boolean | null };
+
+const MIN_BEFORE = /\b(minimal|minimum|min\.?|mulai( dari)?|setidaknya|sekurang-?kurangnya|di ?atas|lebih dari)\s*(budget\s*)?$/;
+const MIN_AFTER = /^\s*(ke ?atas|keatas|\+|lebih\b)/;
+const MAX_BEFORE = /\b(maks(imal|imum)?|max|paling mahal|di ?bawah|kurang dari|under|(ga|gak|tidak|jangan|nggak) boleh lebih( dari)?|(tidak|jangan) lebih( dari)?|mentok)\s*(budget\s*)?$/;
+const MAX_AFTER = /^\s*(ke ?bawah|kebawah)/;
+const MAX_ANYWHERE = /\b(maks|max|maksimal|maksimum|paling mahal|ga boleh lebih|gak boleh lebih|tidak lebih|jangan lebih|di ?bawah|kurang dari|under)\b/;
+const AROUND = /\b(sekitar|kisaran|kurang lebih|kurleb|range|an)\b|jtan|jutaan|-an\b/;
+
+const toNumber = (value: string) => Number(value.replace(",", "."));
+
+type Amount = { idr: number; index: number; end: number };
+
+/** Semua angka Rupiah di teks beserta posisinya, urut dari depan. */
+function amounts(t: string): Amount[] {
+  const found: Amount[] = [];
+  const scan = (pattern: RegExp, value: (match: RegExpMatchArray) => number | null) => {
+    for (const match of t.matchAll(pattern)) {
+      const idr = value(match);
+      if (idr !== null && match.index !== undefined) found.push({ idr, index: match.index, end: match.index + match[0].length });
+    }
+  };
+  scan(/(\d+(?:[.,]\d+)?)\s*(jt|juta|jtan|jutaan)\b/g, (match) => Math.round(toNumber(match[1]!) * 1_000_000));
+  scan(/(\d{3,})\s*(rb|ribu|k)\b/g, (match) => Number(match[1]) * 1_000);
+  scan(/\b(\d{1,3}(?:[.,]\d{3}){2,})\b/g, (match) => Number(match[1]!.replace(/[.,]/g, "")));
+  scan(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sejuta)( setengah)?( juta)?\b/g, (match) =>
+    match[3] || match[1] === "sejuta" ? Math.round((WORD_NUMBERS[match[1]!]! + (match[2] ? 0.5 : 0)) * 1_000_000) : null
+  );
+  return found.sort((a, b) => a.index - b.index);
+}
+
+function sideOf(t: string, amount: Amount): "min" | "max" | null {
+  const before = t.slice(Math.max(0, amount.index - 30), amount.index);
+  const after = t.slice(amount.end, amount.end + 15);
+  if (MIN_BEFORE.test(before) || MIN_AFTER.test(after)) return "min";
+  if (MAX_BEFORE.test(before) || MAX_AFTER.test(after)) return "max";
   return null;
+}
+
+/** Budget dari teks; null bila tidak ada angka Rupiah yang jelas. */
+export function readBudget(text: string): BudgetRead | null {
+  const t = text.toLowerCase().replace(/rp\.?\s*/g, "");
+  const range =
+    t.match(/antara\s*(\d+(?:[.,]\d+)?)\s*(?:jt|juta)?\s*(?:dan|-|–|sampai|hingga)\s*(\d+(?:[.,]\d+)?)\s*(jt|juta|jtan|jutaan)\b/) ??
+    t.match(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)?\s*(?:-|–|sampai|s\/d|hingga|ke)\s*(\d+(?:[.,]\d+)?)\s*(jt|juta|jtan|jutaan)\b/);
+  if (range) {
+    const [low, high] = [toNumber(range[1]!), toNumber(range[2]!)].sort((a, b) => a - b) as [number, number];
+    return { minIdr: Math.round(low * 1_000_000), maxIdr: Math.round(high * 1_000_000), kind: "range", isHard: false };
+  }
+  const found = amounts(t);
+  const amount = found[0];
+  if (!amount) return null;
+  const side = sideOf(t, amount);
+  // "minimal 5 juta, maksimal 7 juta" (atau sebaliknya): dua angka, dua sisi.
+  const second = found[1];
+  const secondSide = second ? sideOf(t, second) : null;
+  if (second && side && secondSide && side !== secondSide) {
+    const [low, high] = [amount.idr, second.idr].sort((a, b) => a - b) as [number, number];
+    return { minIdr: low, maxIdr: high, kind: "range", isHard: true };
+  }
+  if (side === "min") return { minIdr: amount.idr, maxIdr: null, kind: "min", isHard: null };
+  if (side === "max" || MAX_ANYWHERE.test(t)) return { minIdr: null, maxIdr: amount.idr, kind: "max", isHard: true };
+  return { minIdr: null, maxIdr: amount.idr, kind: "around", isHard: AROUND.test(t) ? false : null };
 }
 
 export function readHints(text: string): Hints {
@@ -121,18 +179,12 @@ export function readHints(text: string): Hints {
   const requirements = REQUIREMENT_RULES.filter(([pattern]) => affirmed(t, pattern)).map(([, requirement]) => requirement);
 
   const budget = readBudget(text);
-  let budgetIsHard: boolean | null = null;
-  if (budget) {
-    if (/\b(maks|max|maksimal|maksimum|paling mahal|ga boleh lebih|gak boleh lebih|tidak lebih|jangan lebih|di ?bawah|kurang dari|under)\b/.test(t)) {
-      budgetIsHard = true;
-    } else if (budget.isRange || /\b(sekitar|kisaran|kurang lebih|kurleb|an|range)\b|jtan|jutaan|-an\b/.test(t)) {
-      budgetIsHard = false;
-    }
-  }
 
   return {
-    budgetIdr: budget?.budgetIdr ?? null,
-    budgetIsHard,
+    budgetIdr: budget?.maxIdr ?? null,
+    budgetMinIdr: budget?.minIdr ?? null,
+    budgetIsHard: budget?.isHard ?? null,
+    budgetKind: budget?.kind ?? null,
     activities: [...activities],
     priorities: priorities.slice(0, MAX_PRIORITIES),
     requirements,
@@ -141,6 +193,7 @@ export function readHints(text: string): Hints {
 
 type Mergeable = {
   budgetIdr: number | null;
+  budgetMinIdr: number | null;
   budgetIsHard: boolean | null;
   activities: Activity[];
   priorities: Priority[];
@@ -167,6 +220,40 @@ export function guardRequirements<T extends { requirements: Requirement[] }>(
   return { ...collected, requirements };
 }
 
+/**
+ * Budget akhir. Bila pesan terakhir menyebut angka budget, bacaan KODE yang
+ * dipakai, bukan tebakan model: "mulai Rp5 juta" pernah dicatat model sebagai
+ * "maksimal Rp5.000.000" (produksi, 2 Desember 2026). Tanpa angka di pesan,
+ * nilai model dipakai (mis. "yang lebih murah" menurunkan budget 20%).
+ */
+export function mergeBudget(
+  collected: Pick<Mergeable, "budgetIdr" | "budgetMinIdr" | "budgetIsHard">,
+  hints: Hints
+): Pick<Mergeable, "budgetIdr" | "budgetMinIdr" | "budgetIsHard"> {
+  let { budgetIdr, budgetMinIdr, budgetIsHard } = collected;
+  if (hints.budgetKind === "min" && hints.budgetMinIdr !== null) {
+    budgetMinIdr = hints.budgetMinIdr;
+    // Batas atas lama dipertahankan hanya bila memang di atas batas bawah baru.
+    if (budgetIdr !== null && budgetIdr <= budgetMinIdr * 1.1) {
+      budgetIdr = null;
+      budgetIsHard = null;
+    }
+  } else if (hints.budgetKind === "range") {
+    budgetMinIdr = hints.budgetMinIdr;
+    budgetIdr = hints.budgetIdr;
+    // "5-7 juta" = kisaran; "minimal 5, maksimal 7 juta" = batas tegas.
+    budgetIsHard = hints.budgetIsHard ?? false;
+  } else if (hints.budgetKind !== null && hints.budgetIdr !== null) {
+    budgetIdr = hints.budgetIdr;
+    // Penanda tegas/kisaran yang tertulis lebih bisa dipercaya daripada
+    // tebakan model ("2jtan aja" pernah terbaca sebagai batas keras).
+    budgetIsHard = hints.budgetIsHard ?? budgetIsHard;
+    if (budgetMinIdr !== null && budgetMinIdr >= budgetIdr * 0.9) budgetMinIdr = null;
+  }
+  if (budgetMinIdr !== null && budgetIdr !== null && budgetMinIdr >= budgetIdr) budgetMinIdr = null;
+  return { budgetIdr, budgetMinIdr, budgetIsHard };
+}
+
 /** Menambah petunjuk ke kebutuhan hasil model tanpa menimpa yang sudah terisi. */
 export function mergeHints<T extends Mergeable>(collected: T, hints: Hints): T {
   const priorities = [...collected.priorities];
@@ -175,12 +262,19 @@ export function mergeHints<T extends Mergeable>(collected: T, hints: Hints): T {
   }
   return {
     ...collected,
-    budgetIdr: collected.budgetIdr ?? hints.budgetIdr,
-    // Penanda tegas/kisaran yang tertulis di pesan terakhir lebih bisa dipercaya
-    // daripada tebakan model ("2jtan aja" pernah terbaca sebagai batas keras).
-    budgetIsHard: hints.budgetIsHard ?? collected.budgetIsHard,
+    ...mergeBudget(collected, hints),
     activities: [...new Set([...collected.activities, ...hints.activities])],
     priorities,
     requirements: [...new Set([...collected.requirements, ...hints.requirements])],
   };
+}
+
+/**
+ * "Mulai 5 juta" bukan permintaan HP murah. Model pernah menambah prioritas
+ * "harga" dari kalimat batas bawah; prioritas itu dibuang bila tidak ada di
+ * giliran sebelumnya dan pesan ini tidak menyebut kata murah.
+ */
+export function guardPriceFocus<T extends Mergeable>(previous: readonly Priority[], collected: T, hints: Hints): T {
+  if (hints.budgetKind !== "min" || previous.includes("harga") || hints.priorities.includes("harga")) return collected;
+  return { ...collected, priorities: collected.priorities.filter((priority) => priority !== "harga") };
 }

@@ -43,6 +43,10 @@
     { "id": "produk-fitur", "pesan": "vivo v70 ada nfc ga?", "harap": { "maksud": "produk", "produk_min": 1 } },
     { "id": "cari-gaming", "pesan": "hp buat gaming yang bagus apa ya", "harap": { "maksud": "cari", "activities": ["game"] } },
     { "id": "sapaan", "pesan": "makasih ya, membantu banget", "harap": { "maksud": "lainnya", "tanpa_tanya_budget": true } },
-    { "id": "luar-topik", "pesan": "resep nasi goreng yang enak gimana", "harap": { "maksud": "lainnya", "tanpa_tanya_budget": true } }
+    { "id": "luar-topik", "pesan": "resep nasi goreng yang enak gimana", "harap": { "maksud": "lainnya", "tanpa_tanya_budget": true } },
+    { "id": "minimal", "pesan": "Carikan HP dengan budget minimal 5 juta ke atas", "harap": { "budgetMinIdr": 5000000, "budgetIdr": null, "maksud": "cari" } },
+    { "id": "mulai", "pesan": "Yang harganya mulai Rp5 juta apa saja?", "harap": { "budgetMinIdr": 5000000, "budgetIdr": null } },
+    { "id": "ke-atas-game", "pesan": "Cari HP buat main game, budget 8 juta ke atas", "harap": { "budgetMinIdr": 8000000, "budgetIdr": null, "activities": ["game"] } },
+    { "id": "antara", "pesan": "budget antara 5 sampai 7 juta buat foto", "harap": { "budgetMinIdr": 5000000, "budgetIdr": 7000000, "activities": ["foto"] } }
   ]
 }
