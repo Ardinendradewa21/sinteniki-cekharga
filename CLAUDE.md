@@ -38,8 +38,9 @@ baca `DESIGN.md` dan `docs/ux/calda/CD-00.md`, lalu ikuti aturannya. Untuk admin
 3. Motion memakai `motion/react` dan preset di `src/lib/motion.ts`. Jangan menambah GSAP.
 4. Template Calda, Veyla, dan Verdelo adalah produk berbayar: ambil warna, font, bentuk, dan pola
    interaksi saja; jangan menyalin kode, foto, ikon, atau teksnya. Screenshot referensi ada di
-   `design/references/{calda,veyla,verdelo}/` (di-ignore git). Latar halaman berupa gradasi abu
-   tanpa foto (keputusan PO 18 November 2026); jangan menambah foto latar dekoratif tanpa persetujuan PO.
+   `design/references/{calda,veyla,verdelo}/` (di-ignore git). Latar halaman tanpa foto
+   (keputusan PO 18 November 2026); sejak 2 Desember 2026 tema terang berkanvas putih polos dengan
+   kartu abu pudar `#f5f5f7` tanpa bayangan (DESIGN.md §3.1). Jangan menambah foto latar dekoratif tanpa persetujuan PO.
 5. Kerjakan per tiket CD-xx (publik) atau AV-xx (admin) di branch terpisah. Mulai setiap tiket
    dengan analisis dan rencana, tunggu persetujuan, baru menulis kode. Ubah CSS dan sumber lewat
    editor, bukan skrip pengganti teks (antislop R-33).

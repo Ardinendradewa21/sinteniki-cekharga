@@ -37,25 +37,27 @@ Komponen hanya memakai token, tidak pernah hex langsung. Rasio kontras dihitung 
 
 ### 3.1 Frost (`.public-theme[data-theme="light"]`)
 
+**Revisi 2 Desember 2026 (keputusan PO, referensi halaman daftar produk Samsung):** kanvas putih polos tanpa gradasi, kartu abu pudar `#f5f5f7` tanpa bayangan, panggung foto seabu kartu (foto berlatar putih dibaurkan dengan `mix-blend-mode: multiply`, kecuali materi iklan `.stage-raw`), kaca putih dengan tepi abu tipis. Tema gelap (Smoke) tidak berubah. Nilai di tabel ini sudah nilai baru; kontras diukur ulang.
+
 | Token | Nilai | Catatan |
 |---|---|---|
-| `--background` | `#d3d5d8` | Kanvas abu netral |
-| `--card` | `#f6f7f8` | Permukaan solid untuk data |
-| `--foreground` | `#16191d` | 16.4:1 di card, 12.0:1 di background |
-| `--muted-foreground` | `#4a4f56` | 7.7:1 di card, 5.6:1 di background |
+| `--background` | `#ffffff` | Kanvas putih |
+| `--card` | `#f5f5f7` | Permukaan solid untuk data, tanpa bayangan (`--ch-shadow-sm: none`) |
+| `--foreground` | `#16191d` | 16.2:1 di card, 17.6:1 di background |
+| `--muted-foreground` | `#4a4f56` | 7.6:1 di card, 8.3:1 di background, 6.8:1 di `--muted` |
 | `--border` | `rgba(22, 25, 29, .10)` | Dekoratif |
 | `--border-strong` | `#737981` | Kontrol form: 4.1:1 di card |
 | `--primary` | `#1b1e21` | CTA utama hitam; teks putih 16.7:1 |
 | `--primary-foreground` | `#ffffff` | |
-| `--brand` | `#0b70c2` | Aksen biru (grafik, penanda aktif): 4.8:1 di card, 3.5:1 di background; teks putih di atasnya 5.1:1. Biru Calda asli `#29a1f7` hanya 2.7:1 di card, jadi dipakai di Smoke saja |
-| `--brand-text` | `#08599c` | Teks/tautan biru: 6.7:1 di card, 4.9:1 di background, 5.4:1 di chip `--brand-muted` |
+| `--brand` | `#0b70c2` | Aksen biru (grafik, penanda aktif): 4.7:1 di card, 5.1:1 di background; teks putih di atasnya 5.1:1. Biru Calda asli `#29a1f7` hanya 2.7:1 di card, jadi dipakai di Smoke saja |
+| `--brand-text` | `#08599c` | Teks/tautan biru: 6.6:1 di card, 7.2:1 di background, 5.9:1 di `--muted` |
 | `--brand-muted` | `rgba(11, 112, 194, .12)` | Latar chip/menu aktif |
-| `--ring` | `#08599c` | Fokus: 6.7:1 di card, 4.9:1 di background |
-| `--success` / `--warning` / `--destructive` | `#1b6139` / `#7a4e09` / `#9a321c` | Di background 5.07 / 4.89 / 5.02 :1; di card ≥ 6.7:1 (pindai CD-00: nilai awal `#1f6b3d` hanya 4.42:1 di background) |
-| `--stage` | `#ffffff` | Panggung foto produk |
-| `--glass` | `rgba(246,247,248, calc(.5 + var(--frost) * .2))` | Bingkai tanpa teks |
-| `--glass-text` | `rgba(246,247,248,.88)` | Kaca berteks |
-| `--glass-rim` | `rgba(255,255,255,.72)` | Garis tepi kaca 1px |
+| `--ring` | `#08599c` | Fokus: 6.6:1 di card, 7.2:1 di background |
+| `--success` / `--warning` / `--destructive` | `#1b6139` / `#7a4e09` / `#9a321c` | Di card 6.85 / 6.60 / 6.77 :1; di background ≥ 7.1:1 |
+| `--stage` | `#f5f5f7` | Panggung foto produk, seabu kartu |
+| `--glass` | `rgba(255,255,255, calc(.6 + var(--frost) * .2))` | Bingkai tanpa teks |
+| `--glass-text` | `rgba(255,255,255,.92)` | Kaca berteks |
+| `--glass-rim` | `rgba(22,25,29,.09)` | Garis tepi kaca 1px (tepi putih tidak terlihat di kanvas putih) |
 | `--glass-top` | `rgba(255,255,255,.95)` | Kilau diagonal kiri atas (inset 1px 1px) |
 
 ### 3.2 Smoke (`.public-theme[data-theme="dark"]`)
@@ -86,7 +88,7 @@ Komponen hanya memakai token, tidak pernah hex langsung. Rasio kontras dihitung 
 | Token | Nilai |
 |---|---|
 | `--frost` | `.5` (0 = bening, 1 = sangat buram). `--glass` dihitung di `.public-theme`; untuk mengubah keburaman satu bagian, timpa `--glass`, bukan `--frost` |
-| `--scene-gradient` | Gradasi abu netral: dua cahaya putih samar (70%/40% di Frost, 8%/5% di Smoke) di atas `linear-gradient` ke `--background`; latar halaman (6.2) |
+| `--scene-gradient` | Frost: warna kanvas polos (sejak 2 Des 2026). Smoke: dua cahaya putih samar (8%/5%) di atas `linear-gradient` ke `--background`; latar halaman (6.2) |
 | `--stage-foreground` | `#16191d` di kedua tema. Untuk teks yang memang harus di atas panggung, misalnya inisial di tile logo marketplace |
 | `--scrim` | `rgba(22,25,29,.48)` / `rgba(0,0,0,.6)`. Latar redup di belakang lembar filter ponsel dan dialog |
 
@@ -98,10 +100,10 @@ Ditetapkan CD-00 dari palet yang sama dan diukur:
 
 | Token | Frost | Smoke | Kontras terendah |
 |---|---|---|---|
-| `--muted` | `#e8eaec` | `#3d3f43` | muted-foreground 6.8:1 / 6.6:1 |
-| `--secondary` | `#e4e6e9` | `#404246` | foreground ≥ 10:1 |
-| `--accent` | `#dfe1e4` | `#45474b` | foreground ≥ 9:1 |
-| `--popover` | `#f6f7f8` | `#3a3c40` | |
+| `--muted` | `#e9e9ec` | `#3d3f43` | muted-foreground 6.8:1 / 6.6:1 |
+| `--secondary` | `#ebebee` | `#404246` | foreground ≥ 10:1 |
+| `--accent` | `#e4e4e8` | `#45474b` | foreground ≥ 9:1 |
+| `--popover` | `#ffffff` | `#3a3c40` | |
 | `--success-muted` / `--warning-muted` / `--destructive-muted` | `#e2efe6` / `#f4ead6` / `#f6e3de` | `#26372e` / `#3d3627` / `#45302c` | teks status di latarnya ≥ 5.8:1 |
 | `--input` | sama dengan `--border-strong` | | |
 

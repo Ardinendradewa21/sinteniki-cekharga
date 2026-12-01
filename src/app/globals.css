@@ -242,22 +242,27 @@
   --accent-warm-strong: var(--brand-text);
 }
 
-/* Frost (terang): kanvas abu, kartu hampir putih, CTA hitam, aksen biru tua. */
+/*
+  Terang (keputusan PO 2 Desember 2026, menggantikan kanvas abu 18 November):
+  kanvas putih polos, kartu abu pudar tanpa bayangan, foto produk langsung di
+  atas abu kartu. CTA hitam, aksen biru tua.
+*/
 .public-theme[data-theme="light"] {
-  --background: #d3d5d8;
+  --background: #ffffff;
   --foreground: #16191d;
-  --card: #f6f7f8;
+  --card: #f5f5f7;
   --card-foreground: #16191d;
-  --popover: #f6f7f8;
+  --popover: #ffffff;
   --popover-foreground: #16191d;
 
   --primary: #1b1e21;
   --primary-foreground: #ffffff;
-  --secondary: #e4e6e9;
+  --secondary: #ebebee;
   --secondary-foreground: #16191d;
-  --muted: #e8eaec;
+  /* Muted dipakai di atas kartu (#f5f5f7) dan kanvas: harus tetap terlihat di keduanya. */
+  --muted: #e9e9ec;
   --muted-foreground: #4a4f56;
-  --accent: #dfe1e4;
+  --accent: #e4e4e8;
   --accent-foreground: #16191d;
 
   --border: rgba(22, 25, 29, 0.1);
@@ -284,22 +289,22 @@
   --destructive: #9a321c;
   --destructive-muted: #f6e3de;
 
-  --stage: #ffffff;
+  /* Panggung foto = abu kartu; foto berlatar putih dibaurkan (.stage img). */
+  --stage: #f5f5f7;
   --scrim: rgba(22, 25, 29, 0.48);
 
-  --glass: rgba(246, 247, 248, calc(0.5 + var(--frost) * 0.2));
-  --glass-text: rgba(246, 247, 248, 0.88);
-  --glass-rim: rgba(255, 255, 255, 0.72);
+  /* Kaca di atas kanvas putih: putih tembus pandang dengan tepi abu tipis,
+     karena tepi putih tidak terlihat di atas putih. */
+  --glass: rgba(255, 255, 255, calc(0.6 + var(--frost) * 0.2));
+  --glass-text: rgba(255, 255, 255, 0.92);
+  --glass-rim: rgba(22, 25, 29, 0.09);
   --glass-top: rgba(255, 255, 255, 0.95);
-  /* Gradasi abu netral tanpa foto (keputusan PO 18 Nov 2026): cahaya putih
-     samar di kiri dan kanan atas yang memudar ke kanvas. */
-  --scene-gradient:
-    radial-gradient(70rem 40rem at 12% -14%, rgba(255, 255, 255, 0.7), transparent 65%),
-    radial-gradient(52rem 30rem at 96% 0%, rgba(255, 255, 255, 0.4), transparent 60%),
-    linear-gradient(180deg, #e2e4e7 0%, var(--background) 100%);
+  /* Tanpa gradasi: kanvas putih polos (keputusan PO 2 Des 2026). */
+  --scene-gradient: linear-gradient(var(--background), var(--background));
 
-  --ch-shadow-sm: 0 1px 2px rgba(20, 24, 30, 0.07);
-  --ch-shadow: 0 1px 2px rgba(20, 24, 30, 0.06), 0 18px 40px -26px rgba(20, 24, 30, 0.4);
+  /* Kartu rata tanpa bayangan; bayangan hanya untuk elemen melayang. */
+  --ch-shadow-sm: none;
+  --ch-shadow: 0 1px 2px rgba(20, 24, 30, 0.05), 0 12px 32px -24px rgba(20, 24, 30, 0.28);
   --ch-shadow-md: var(--ch-shadow);
   --ch-shadow-lg: 0 2px 6px rgba(20, 24, 30, 0.1), 0 34px 70px -28px rgba(20, 24, 30, 0.5);
   --ch-shadow-xl: var(--ch-shadow-lg);
@@ -560,6 +565,15 @@
 @utility stage {
   background: var(--stage);
   color: var(--stage-foreground);
+}
+
+/*
+  Tema terang: panggung seabu kartu. Banyak foto resmi berlatar putih; dengan
+  multiply putihnya ikut warna panggung, warna produk tidak berubah berarti.
+  Materi iklan (.stage-raw) tidak dibaurkan supaya warnanya persis.
+*/
+.public-theme[data-theme="light"] .stage:not(.stage-raw) img {
+  mix-blend-mode: multiply;
 }
 
 /*
