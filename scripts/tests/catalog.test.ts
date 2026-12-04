@@ -299,11 +299,16 @@ test("baki bandingkan: isi penyimpanan rusak atau asing disaring", () => {
   ]);
 });
 
-import { resilientFetch } from "@/lib/backend/resilient-fetch";
+import { createBreaker, resilientFetch as resilientFetchShared } from "@/lib/backend/resilient-fetch";
+
+// Setiap pemanggilan di tes memakai pemutus sendiri supaya tes tidak saling memengaruhi.
+const resilientFetch = (base: typeof fetch, timeoutMs: number) => resilientFetchShared(base, timeoutMs, createBreaker());
 
 test("resilientFetch: baca yang macet dicoba ulang sekali di koneksi baru; tulis tidak pernah diulang", async () => {
   const quiet = console.warn;
+  const quietError = console.error;
   console.warn = () => {};
+  console.error = () => {};
   try {
     const calls: string[] = [];
     // Percobaan pertama macet sampai dibatalkan (soket keep-alive basi), kedua berhasil.
@@ -328,6 +333,47 @@ test("resilientFetch: baca yang macet dicoba ulang sekali di koneksi baru; tulis
     assert.equal(stuck, 2);
   } finally {
     console.warn = quiet;
+    console.error = quietError;
+  }
+});
+
+test("resilientFetch: setelah dua kali macet, pemutus menolak cepat semua permintaan selama jeda", async () => {
+  const quiet = console.warn;
+  const quietError = console.error;
+  const errors: string[] = [];
+  console.warn = () => {};
+  console.error = (message: string) => errors.push(message);
+  try {
+    let clock = 1_000;
+    const breaker = createBreaker(() => clock);
+    let sent = 0;
+    let healthy = false;
+    const backend: typeof fetch = (_input, init) => {
+      sent += 1;
+      if (healthy) return Promise.resolve(new Response("ok"));
+      return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+    };
+    const client = resilientFetchShared(backend, 20, breaker, 20_000);
+
+    // Gangguan: dua percobaan macet, pemutus terbuka.
+    await assert.rejects(client("https://x.test/a"), /aborted/);
+    assert.equal(sent, 2);
+    assert.equal(errors.length, 1, "satu baris log per jeda");
+
+    // Selama jeda: baca dan tulis langsung gagal tanpa dikirim ke backend.
+    await assert.rejects(client("https://x.test/b"), /tidak menjawab/);
+    await assert.rejects(client("https://x.test/c", { method: "POST" }), /tidak menjawab/);
+    assert.equal(sent, 2, "tidak ada permintaan yang terkirim selama jeda");
+
+    // Jeda habis dan backend pulih: permintaan berikutnya dikirim lagi.
+    clock += 20_000;
+    healthy = true;
+    const res = await client("https://x.test/d");
+    assert.equal(await res.text(), "ok");
+    assert.equal(sent, 3);
+  } finally {
+    console.warn = quiet;
+    console.error = quietError;
   }
 });
 

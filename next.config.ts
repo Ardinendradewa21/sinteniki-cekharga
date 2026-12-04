@@ -85,6 +85,16 @@ const nextConfig: NextConfig = {
       Verdant dan foto produk ikut lebih ringan di HP (DESIGN.md §6.2).
     */
     formats: ["image/avif", "image/webp"],
+    /*
+      Foto hasil optimasi disimpan 31 hari (bawaan Next 16: 4 jam). Aman karena
+      isi objek storage tidak pernah berubah di URL yang sama: materi iklan
+      bernama UUID acak, dan kunci foto produk adalah hash dari URL sumber plus
+      versi pipeline (product-images.ts) dengan ?v= dari storage, jadi foto
+      yang berbeda selalu berganti URL. Bonusnya: saat
+      storage InsForge gangguan (502, 4 Des 2026) foto yang sudah tersimpan
+      tetap tampil, dan kuota optimasi gambar Vercel lebih hemat.
+    */
+    minimumCacheTTL: 2_678_400,
     remotePatterns: [
       // Thumbnail video ulasan (RV-01): sampul dari YouTube sebelum pemutar dimuat.
       { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
