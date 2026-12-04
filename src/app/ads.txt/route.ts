@@ -1,4 +1,5 @@
 import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { describeError } from "@/lib/backend/paged-read";
 import { getDataSourceMode } from "@/lib/config";
 
 /**
@@ -9,12 +10,36 @@ import { getDataSourceMode } from "@/lib/config";
 
 export const revalidate = 3600;
 
+/*
+  Batas tunggu RPC (5 Des 2026). RPC dikirim sebagai POST, jadi tidak ikut
+  batas baca 12 detik di resilient-fetch. Saat gateway InsForge macet, satu
+  percobaan menunggu 60 detik lalu 504, dan build Vercel gagal karena halaman
+  statis ini melewati batas 60 detik tiga kali. Lewat batas ini, ads.txt
+  terbit dengan komentar saja, sama seperti saat RPC galat.
+*/
+const RPC_TIMEOUT_MS = 10_000;
+
+async function readEntries() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ data: null; error: Error }>((resolve) => {
+    timer = setTimeout(
+      () => resolve({ data: null, error: new Error(`RPC ad_ads_txt tidak menjawab dalam ${RPC_TIMEOUT_MS / 1000} detik.`) }),
+      RPC_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([getInsforgePublicClient().database.rpc("ad_ads_txt"), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function GET() {
   const lines = ["# ads.txt CekHarga"];
   if (getDataSourceMode() === "live") {
-    const { data, error } = await getInsforgePublicClient().database.rpc("ad_ads_txt");
+    const { data, error } = await readEntries();
     if (error) {
-      console.error("[iklan] ads.txt gagal dibaca:", error);
+      console.error("[iklan] ads.txt gagal dibaca:", describeError(error));
     } else {
       for (const row of (data ?? []) as Record<string, string | null>[]) {
         lines.push(
