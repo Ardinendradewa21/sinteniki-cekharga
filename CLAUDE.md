@@ -21,6 +21,26 @@ PO = pemilik produk (pengguna yang memberi tugas). Bahasa kerja dan laporan: Ind
 8. Laporan: ringkas; sebelum/sesudah; angka uji yang benar-benar diukur; yang belum dikerjakan;
    keputusan yang menunggu PO. Templat permintaan untuk PO: `docs/TEMPLAT-PERMINTAAN.md`.
 
+## Checklist full stack (wajib, sejak 4 Desember 2026)
+Keputusan PO. Setiap tiket memeriksa 13 area berikut, dan laporannya menyebut area yang
+tersentuh beserta dampaknya. Area yang tidak tersentuh tidak perlu dibahas. Status terakhir
+dan celah yang diketahui ada di `docs/ops/AUDIT-FULLSTACK-2026-12.md`; perbarui berkas itu bila
+statusnya berubah.
+
+1. Frontend: tema, aksesibilitas PRD §8, 375 px dan 1440 px, terang dan gelap.
+2. API & logika backend: validasi zod di server; logika sebagai modul murni yang diuji.
+3. Database & storage: perubahan skema lewat migrasi baru, soft delete, upsert idempoten.
+4. Auth & izin: `requireStaff` di server untuk aksi admin, bukan menyembunyikan tombol.
+5. Hosting & deploy: merge ke `main` = produksi; cek deploy Vercel READY setelah merge.
+6. Cloud & compute: kerja berat lewat job/antrean (`scrape_jobs`), bukan di request pengguna.
+7. CI/CD & version control: satu branch per tugas; CI (typecheck, lint, tes, knip) lulus.
+8. Keamanan & RLS: tabel baru wajib RLS; tanpa rahasia di klien; header keamanan dijaga.
+9. Rate limiting: endpoint AI, login, dan form publik wajib dibatasi (aturan System Design 1).
+10. Caching & CDN: tag cache diinvalidasi saat data berubah (aturan System Design 2).
+11. Load balancing & scaling: tanpa N+1; state yang harus berlaku lintas instance tidak di memori.
+12. Error tracking & log: galat dicatat tanpa data pribadi atau isi percakapan (PRD §10).
+13. Ketersediaan & pemulihan: perubahan berisiko punya cara mundur (rollback, migrasi balik).
+
 ## Modul Iklan
 Sebelum mengerjakan apa pun terkait iklan, banner, sponsor, slot, kampanye, atau laporan iklan,
 baca @docs/ads/ADS-CONTEXT.md dan ikuti seluruh aturan di dalamnya.
