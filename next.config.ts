@@ -133,4 +133,13 @@ export default withSentryConfig(nextConfig, {
   project: "sinteniki-cekharga",
   silent: !process.env.CI,
   widenClientFileUpload: true,
+  /*
+    Matikan tunnel terkelola (4 Des 2026). Tanpa nilai ini, build di Vercel
+    membuat src/app/sentry-tunnel/route.ts dan rewrite di SEMUA path untuk
+    permintaan ber-content-type application/x-sentry-envelope, padahal
+    browser mengirim langsung ke ingest. Rute terbuka itu bisa dipakai
+    mengisi proyek Sentry dengan kiriman sampah dan menghabiskan kuota gratis.
+    `false` hanya memunculkan peringatan "deprecated" di log build.
+  */
+  tunnelRoute: false,
 });
