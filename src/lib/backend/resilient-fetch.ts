@@ -14,16 +14,44 @@
  *
  * Hanya GET/HEAD yang diulang. Tulis (POST/PATCH/DELETE) tidak pernah diulang
  * di sini supaya tidak ada data ganda; batas waktu tulis tetap milik SDK.
+ *
+ * Pemutus (5 Des 2026): bila percobaan kedua di koneksi baru JUGA macet,
+ * backend memang tidak menjawab (gangguan InsForge 4 Des 2026: gateway 502/504
+ * dan baca macet). Tanpa pemutus, setiap permintaan menunggu 2 × 12 detik dan
+ * log banjir puluhan baris "baca macet". Selama jeda, semua permintaan ke
+ * InsForge langsung gagal tanpa dikirim (tidak ada data yang setengah
+ * tertulis), dan cache katalog/iklan tetap menyajikan data lama. Setelah jeda
+ * habis, permintaan berikutnya menjadi percobaan baru. Status pemutus hanya di
+ * memori instance: ini pelindung lokal, bukan aturan yang harus sama lintas
+ * instance.
  */
 
 /** Batas per percobaan baca; dua percobaan tetap di bawah timeout SDK 30 detik. */
 const READ_ATTEMPT_TIMEOUT_MS = 12_000;
 
+/** Lama jeda setelah backend terbukti tidak menjawab. */
+const BREAKER_COOLDOWN_MS = 20_000;
+
+export type Breaker = { openUntil: number; now: () => number };
+
+export function createBreaker(now: () => number = Date.now): Breaker {
+  return { openUntil: 0, now };
+}
+
+/** Satu pemutus untuk klien admin dan publik: keduanya ke host yang sama. */
+const sharedBreaker = createBreaker();
+
 export function resilientFetch(
   base: typeof fetch = (input, init) => globalThis.fetch(input, init),
-  attemptTimeoutMs = READ_ATTEMPT_TIMEOUT_MS
+  attemptTimeoutMs = READ_ATTEMPT_TIMEOUT_MS,
+  breaker: Breaker = sharedBreaker,
+  cooldownMs = BREAKER_COOLDOWN_MS
 ): typeof fetch {
   return async (input, init) => {
+    if (breaker.now() < breaker.openUntil) {
+      throw new Error("InsForge tidak menjawab; permintaan ditunda sampai jeda pemutus habis.");
+    }
+
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (method !== "GET" && method !== "HEAD") return base(input, init);
 
@@ -34,7 +62,17 @@ export function resilientFetch(
         return await base(input, { ...init, signal });
       } catch (error) {
         // Dibatalkan pemanggil (SDK) atau gagal karena hal lain: teruskan apa adanya.
-        if (attempt >= 2 || init?.signal?.aborted || !timeout.aborted) throw error;
+        if (init?.signal?.aborted || !timeout.aborted) throw error;
+        if (attempt >= 2) {
+          // Satu baris log per jeda, bukan satu per permintaan yang tertahan.
+          if (breaker.now() >= breaker.openUntil) {
+            console.error(
+              `[insforge] backend tidak menjawab 2 × ${attemptTimeoutMs} ms; permintaan ditolak cepat selama ${cooldownMs / 1000} detik.`
+            );
+          }
+          breaker.openUntil = breaker.now() + cooldownMs;
+          throw error;
+        }
         console.warn(`[insforge] baca macet > ${attemptTimeoutMs} ms, dicoba ulang di koneksi baru.`);
       }
     }
