@@ -24,6 +24,7 @@ import {
   resolveProductSlugRedirect,
 } from "@/lib/catalog/queries";
 import { buildCompareHref } from "@/lib/catalog/compare-href";
+import { loadOrNull } from "@/lib/catalog/load";
 import { productDescription, productJsonLd, productTitle, serializeJsonLd } from "@/lib/catalog/product-seo";
 import { siteUrl } from "@/lib/site-url";
 
@@ -52,7 +53,11 @@ export async function generateStaticParams() {
   // Dipakai ketika halaman ini kelak bisa diprerender. Sekarang belum berefek
   // karena `searchParams` membuat rute menjadi dinamis, tapi daftarnya sudah
   // benar dan tidak perlu diubah nanti.
-  const slugs = await listPublishedSlugs(new Date());
+  //
+  // Gagal membaca = daftar kosong, bukan build gagal: saat InsForge 504
+  // (4 Des 2026) build produksi berhenti di sini, sehingga perbaikan apa pun
+  // tidak bisa di-deploy. Halaman tetap dirender saat diminta.
+  const slugs = (await loadOrNull(() => listPublishedSlugs(new Date()))) ?? [];
   return slugs.map((slug) => ({ slug }));
 }
 
