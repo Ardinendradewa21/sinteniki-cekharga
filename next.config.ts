@@ -25,7 +25,57 @@ const insforgeStorageHostname = (() => {
   }
 })();
 
+/*
+  Header keamanan (audit full stack 4 Desember 2026, area 8). HSTS sudah
+  dikirim Vercel. CSP tanpa nonce, karena nonce memaksa semua halaman dirender
+  dinamis dan kehilangan cache CDN (dokumentasi Next 16, "Without Nonces").
+
+  - ENFORCED: direktif yang tidak membatasi pemuatan sumber, jadi tidak bisa
+    merusak tampilan: plugin, <base>, tujuan form, pembingkaian (clickjacking),
+    dan paksaan HTTPS.
+  - REPORT-ONLY: daftar izin skrip/gambar/frame/koneksi. Dipantau dulu
+    karena AdSense (hanya setelah persetujuan cookie) belum aktif dan belum
+    bisa diuji. Pelanggaran tampil di konsol peramban; tegakkan setelah bersih.
+*/
+const isDev = process.env.NODE_ENV === "development";
+const storageOrigin = insforgeStorageHostname ? `https://${insforgeStorageHostname}` : "";
+const ADSENSE = "https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com";
+
+const enforcedCsp = [
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+  "upgrade-insecure-requests",
+].join("; ");
+
+const reportOnlyCsp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${ADSENSE}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: https://i.ytimg.com ${storageOrigin} ${ADSENSE}`.trim(),
+  "font-src 'self' data:",
+  `connect-src 'self' ${ADSENSE}`,
+  `frame-src https://www.youtube-nocookie.com ${ADSENSE}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: enforcedCsp },
+  { key: "Content-Security-Policy-Report-Only", value: reportOnlyCsp },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Fitur yang tidak pernah dipakai situs ini dimatikan. Autoplay, fullscreen,
+  // dan clipboard-write tidak disebut supaya pemutar YouTube tetap berfungsi.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+];
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }];
+  },
   images: {
     /*
       AVIF lebih dulu, WebP sebagai cadangan (dokumentasi Next 16: urutan
