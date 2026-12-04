@@ -3,6 +3,7 @@ import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
 
 import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { describeError } from "@/lib/backend/paged-read";
 import {
   mapAssets,
   mapOffers,
@@ -100,7 +101,9 @@ async function fetchAllRows({
       // Pesan asli dari backend tidak diteruskan mentah-mentah: pemanggil di
       // jalur render membungkusnya, dan pengunjung hanya perlu tahu bahwa
       // sumbernya sedang bermasalah.
-      console.error(`[katalog] gagal membaca "${table}":`, error);
+      // Ringkas: saat gateway 504, badan HTML utuh dulu ikut tercetak di log
+      // Vercel untuk setiap tabel (terukur 4 Des 2026).
+      console.error(`[katalog] gagal membaca "${table}":`, describeError(error));
       throw new Error(`Gagal membaca tabel "${table}" dari sumber data.`);
     }
 

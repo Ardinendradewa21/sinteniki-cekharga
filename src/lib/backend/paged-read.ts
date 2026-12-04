@@ -56,10 +56,15 @@ function chunkForUrl(values: readonly string[]): string[][] {
  * Ringkasan error yang benar-benar terbaca di log. Objek error SDK tercetak
  * `{}` oleh console, sehingga penyebab seperti 502 dari gateway tersembunyi.
  */
-function describeError(error: unknown): { message: string; status?: unknown; code?: unknown } {
+export function describeError(error: unknown): { message: string; status?: unknown; code?: unknown } {
   const record = (error ?? {}) as Record<string, unknown>;
   return {
-    message: String(record.message ?? error).replace(/\s+/g, " ").slice(0, 200),
+    // Halaman galat HTML dari gateway ("<html>...504 Gateway Time-out") jadi teks pendek.
+    message: String(record.message ?? error)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200),
     status: record.status ?? record.statusCode,
     code: record.code,
   };

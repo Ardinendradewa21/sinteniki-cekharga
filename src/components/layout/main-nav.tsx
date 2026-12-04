@@ -15,6 +15,7 @@ import { isActivePath } from "@/lib/navigation"
 import { setPublicThemeAction } from "@/lib/public/preferences"
 import type { PublicTheme } from "@/lib/public/preferences-config"
 import { cn } from "@/lib/utils"
+import { NavPending } from "@/components/layout/nav-pending"
 
 type MainNavItem = {
   href: string
@@ -115,6 +116,7 @@ export function MainNavBar({
                   ) : null}
                   {icon ? <HugeiconsIcon icon={icon} size={18} strokeWidth={1.8} aria-hidden /> : null}
                   <span className={cn(!isActive && "sr-only lg:not-sr-only")}>{item.label}</span>
+                  <NavPending />
                 </Link>
               </li>
             )

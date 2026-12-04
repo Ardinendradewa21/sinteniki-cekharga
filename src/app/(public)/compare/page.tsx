@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { getComparison, isDemoData } from "@/lib/catalog/queries";
 import { pairPath } from "@/lib/catalog/compare-pair-rules";
 import { listComparePairs } from "@/lib/catalog/compare-pairs";
-import { MIN_COMPARE_ITEMS } from "@/lib/catalog/compare-href";
+import { buildCompareHref, MIN_COMPARE_ITEMS } from "@/lib/catalog/compare-href";
+import { CompareSelectionSync } from "@/components/compare/compare-selection-sync";
 import { parseCompareSelections } from "@/lib/catalog/compare-params";
 
 export const metadata: Metadata = {
@@ -83,6 +84,18 @@ async function CompareView({
         </DemoNotice>
       ) : null}
 
+      <CompareSelectionSync
+        items={result.items.map((item) => ({
+          slug: item.slug,
+          name: item.name,
+          image: item.image.isGenericIllustration ? null : item.image.src,
+        }))}
+        href={
+          result.items.length > 0
+            ? buildCompareHref(result.items.map((item) => ({ slug: item.slug, variantKey: item.variantKey })))
+            : null
+        }
+      />
       <ComparePicker result={result} />
 
       {!hasEnough ? (
