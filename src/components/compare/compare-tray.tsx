@@ -169,11 +169,10 @@ export function CompareTray() {
                 {ready ? (
                   <Link
                     href={buildCompareHref(items.map((item) => ({ slug: item.slug, variantKey: null })))}
-                    onClick={() => {
-                      // Setelah pindah, pilihan hidup di URL /compare.
-                      clearTray();
-                      setOpen(false);
-                    }}
+                    // Baki TIDAK dikosongkan (temuan PO 4 Des 2026): pilihan tetap
+                    // ada saat pengguna pindah halaman lalu kembali ke Bandingkan.
+                    // Halaman Bandingkan menyamakan baki dengan isi URL-nya.
+                    onClick={() => setOpen(false)}
                     aria-label={`Bandingkan ${items.length} produk terpilih`}
                     className={cn(buttonVariants(), "shrink-0")}
                   >

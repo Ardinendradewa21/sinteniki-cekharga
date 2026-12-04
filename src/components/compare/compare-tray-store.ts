@@ -45,6 +45,9 @@ function writeTray(items: TrayItem[]): void {
     cachedRaw = items.length === 0 ? null : JSON.stringify(items);
     cachedItems = items;
   }
+  // Baki berubah: alamat perbandingan terakhir tidak lagi mewakili pilihan.
+  // Halaman Bandingkan mengingatnya lagi sesudah menyamakan baki.
+  rememberCompareHref(null);
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -64,6 +67,39 @@ export function removeFromTray(slug: string): void {
 
 export function clearTray(): void {
   writeTray([]);
+}
+
+/** Samakan baki dengan produk di halaman Bandingkan (tanpa event bila isinya sama). */
+export function setTray(items: TrayItem[]): void {
+  if (JSON.stringify(items) === JSON.stringify(readTray())) return;
+  writeTray(items);
+}
+
+/*
+  Alamat perbandingan terakhir (termasuk varian), supaya menu "Bandingkan"
+  membuka kembali perbandingan yang sedang dikerjakan (temuan PO 4 Des 2026:
+  setelah pindah halaman, /compare kembali kosong). sessionStorage: hilang saat
+  tab ditutup, tidak dikirim ke server.
+*/
+const LAST_KEY = "cekharga:bandingkan-terakhir";
+
+export function rememberCompareHref(href: string | null): void {
+  try {
+    if (href) sessionStorage.setItem(LAST_KEY, href);
+    else sessionStorage.removeItem(LAST_KEY);
+  } catch {
+    // Penyimpanan diblokir: tanpa pemulihan, perilaku lama.
+  }
+}
+
+export function lastCompareHref(): string | null {
+  try {
+    const href = sessionStorage.getItem(LAST_KEY);
+    // Hanya alamat perbandingan milik situs ini.
+    return href && href.startsWith("/compare?") ? href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeTray(callback: () => void): () => void {

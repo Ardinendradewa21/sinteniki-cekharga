@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { useMotionPreset } from "@/lib/motion"
 import { isActivePath, MAIN_NAV, MORE_NAV } from "@/lib/navigation"
 import { cn } from "@/lib/utils"
+import { NavPending } from "@/components/layout/nav-pending"
 
 /** Tab utama ponsel dan label pendeknya (lebar tiap tab sekitar 68px). */
 const TABS: readonly { href: string; label: string }[] = [
@@ -124,6 +125,7 @@ export function MobileTabBar() {
                   {isActive ? activePill : null}
                   {icon ? <HugeiconsIcon icon={icon} size={20} strokeWidth={1.8} aria-hidden /> : null}
                   <span className="max-w-full truncate">{tab.label}</span>
+                  <NavPending />
                 </Link>
               </li>
             )
