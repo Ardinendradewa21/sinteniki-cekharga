@@ -22,10 +22,11 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 2. Cek status proyek: `npx -y @insforge/cli projects get`. Bila proyek ter-pause, `npx -y @insforge/cli projects restore`.
 3. Bila tidak ada tindakan dari sisi kita, laporkan ke InsForge: `npx -y @insforge/cli feedback --type bug --component backend --area db --severity blocker ...` atau kanal dukungan InsForge.
 4. Selama gangguan: halaman yang ter-cache tetap tampil; JANGAN menjalankan impor atau skrip penulis harga. Tanya AI menolak sendiri karena kuota dibaca dari DB (gagal tertutup).
-5. Setelah pulih: jalankan `/api/cron/daily` sekali lewat dashboard Vercel (Cron Jobs > Run) bila pemeriksaan harga harian terlewat.
+5. Selama gangguan JANGAN deploy ke produksi. Deploy baru belum punya cache data, jadi halaman detail produk error 500 (kejadian 5 Des 2026). Sejak itu build produksi Vercel dibatalkan sendiri oleh `scripts/require-backend.mjs` bila InsForge tidak menjawab, dan deploy lama tetap tayang. Merge yang masuk saat gangguan: setelah InsForge pulih, buka Vercel > Deployments > deploy itu > **Redeploy**. Pintasan darurat (risiko di atas diterima): env `CEKHARGA_SKIP_BACKEND_CHECK=1` untuk satu deploy, lalu hapus.
+6. Setelah pulih: jalankan `/api/cron/daily` sekali lewat dashboard Vercel (Cron Jobs > Run) bila pemeriksaan harga harian terlewat.
 
 ### B. Deploy baru merusak situs
-1. Dashboard Vercel > Deployments > deploy produksi sebelumnya yang sehat > **Instant Rollback**. Tanpa build ulang, hitungan detik.
+1. Dashboard Vercel > Deployments > deploy produksi sebelumnya yang sehat > **Instant Rollback**. Tanpa build ulang, hitungan detik. Paket Hobby hanya bisa rollback ke SATU deploy sebelumnya; untuk deploy yang lebih lama pakai **Promote** (CLI: `npx vercel promote <url-deploy> --scope ardinendradewa21s-projects`), seperti 5 Des 2026. Selama rollback/promote manual aktif, merge baru ke `main` tidak otomatis tayang sampai deploy barunya dipromosikan.
 2. Buat branch perbaikan dari `main`, perbaiki, uji, merge seperti biasa. Rollback dilepas otomatis saat deploy baru dipromosikan.
 3. Bila deploy membawa migrasi DB, cek apakah kode lama masih cocok dengan skema baru sebelum rollback. Migrasi CekHarga selalu menambah (kolom/fungsi baru), jadi kode lama umumnya tetap jalan.
 
