@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 /**
  * Jumlah worker paralel saat build.
@@ -55,7 +56,8 @@ const reportOnlyCsp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https://i.ytimg.com ${storageOrigin} ${ADSENSE}`.trim(),
   "font-src 'self' data:",
-  `connect-src 'self' ${ADSENSE}`,
+  // Sentry (galat browser) dikirim langsung ke ingest region US.
+  `connect-src 'self' https://*.ingest.us.sentry.io ${ADSENSE}`,
   `frame-src https://www.youtube-nocookie.com ${ADSENSE}`,
   "object-src 'none'",
   "base-uri 'self'",
@@ -119,4 +121,16 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/*
+  Sentry (audit full stack 4 Des 2026, area 12). Source map diunggah hanya bila
+  env SENTRY_AUTH_TOKEN ada (diisi PO di Vercel, rahasia); tanpa token build
+  tetap jalan, stack trace saja yang masih ter-minify. Tanpa tunnel: opsi
+  `tunnelRoute` sudah deprecated di SDK v11, dan galat server tidak
+  terpengaruh ad-blocker.
+*/
+export default withSentryConfig(nextConfig, {
+  org: "faqih-dewa",
+  project: "sinteniki-cekharga",
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+});

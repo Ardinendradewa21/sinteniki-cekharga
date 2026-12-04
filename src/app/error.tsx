@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import * as Sentry from "@sentry/nextjs";
 
 import { Container } from "@/components/layout/container";
 import { Button } from "@/components/ui/button";
@@ -31,8 +32,10 @@ export default function RouteError({
   retry: () => void;
 }) {
   useEffect(() => {
-    // Detailnya tetap dicatat di konsol untuk pengembang, tidak ke layar.
+    // Detailnya tetap dicatat di konsol untuk pengembang, tidak ke layar,
+    // dan dikirim ke Sentry (tanpa data pribadi, lihat sentry-options.ts).
     console.error(error);
+    Sentry.captureException(error);
   }, [error]);
 
   return (
