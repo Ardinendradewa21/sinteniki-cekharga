@@ -30,7 +30,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Ambil kode
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Pasang pnpm (versi dari packageManager)
         uses: pnpm/action-setup@v6
@@ -38,7 +38,7 @@ jobs:
           cache: true
 
       - name: Pasang Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version: 24
 
