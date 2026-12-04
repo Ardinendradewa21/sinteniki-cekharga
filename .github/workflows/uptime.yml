@@ -1,0 +1,68 @@
+# Pemantau uptime produksi (audit full stack 4 Desember 2026, area 13).
+#
+# Tiap 15 menit memanggil /api/health. Jawaban selain 200 dua kali berturut-
+# turut (jeda 60 detik) dianggap gangguan: workflow gagal dan sebuah issue
+# berlabel "insiden" dibuka, atau dikomentari bila sudah ada yang terbuka.
+# Saat pulih, issue itu diberi komentar "pulih" dan ditutup.
+#
+# GitHub mengirim email ke pemilik repo untuk issue baru. Jadwal Actions bisa
+# tertunda beberapa menit saat runner sibuk; ini pemantau gratis, bukan SLA.
+# Tanpa secret: hanya membaca endpoint publik.
+name: Uptime produksi
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEALTH_URL: ${{ vars.HEALTH_URL || 'https://cekharga-id.vercel.app/api/health' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Cek /api/health (dua kali bila gagal)
+        id: cek
+        run: |
+          check() { curl -s -o body.json -m 30 -w "%{http_code}" "$HEALTH_URL" || echo "000"; }
+          code=$(check)
+          if [ "$code" != "200" ]; then sleep 60; code=$(check); fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Status: $code"; cat body.json 2>/dev/null | head -c 500; echo
+
+      - name: Catat atau tutup issue insiden
+        if: always()
+        run: |
+          code="${{ steps.cek.outputs.code }}"
+          open=$(gh issue list --label insiden --state open --json number --jq '.[0].number // empty')
+          now=$(TZ=Asia/Jakarta date '+%d %b %Y %H:%M WIB')
+          if [ "$code" = "200" ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "Pulih pada $now: /api/health menjawab 200."
+              gh issue close "$open"
+            fi
+            exit 0
+          fi
+          detail=$(head -c 400 body.json 2>/dev/null || true)
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Masih terganggu ($now): status $code. ${detail}"
+          else
+            gh label create insiden --color B60205 --description "Gangguan produksi dari pemantau uptime" 2>/dev/null || true
+            gh issue create --label insiden \
+              --title "Produksi terganggu: /api/health $code" \
+              --body "Terdeteksi $now oleh workflow Uptime produksi. Status $code. ${detail}
+
+          Langkah pertama: docs/ops/RUNBOOK-PEMULIHAN.md"
+          fi
+          exit 1
