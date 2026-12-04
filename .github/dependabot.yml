@@ -1,0 +1,28 @@
+# Pemindaian celah dan pembaruan dependensi (audit full stack 4 Desember 2026,
+# area 8). Peringatan celah keamanan (Dependabot alerts) diaktifkan PO di
+# Settings > Code security; berkas ini mengatur PR pembaruan rutin.
+# Minor/patch digabung satu PR per ekosistem supaya tidak membanjiri antrean.
+# PR tetap harus lulus CI dan disetujui sebelum merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 3
+    groups:
+      minor-dan-patch:
+        update-types: [minor, patch]
+    labels: [dependensi]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependensi]
