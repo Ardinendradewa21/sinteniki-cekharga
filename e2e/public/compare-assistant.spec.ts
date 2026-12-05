@@ -75,8 +75,10 @@ test.describe("Tanya AI, jalur formulir (FR-06)", () => {
 
   test("TC-AI-03 jalur formulir bekerja tanpa model AI @regression", async ({ page }) => {
     await page.goto("/assistant?tanya=form");
-    await expect(page.getByRole("spinbutton", { name: "Budget dalam Rupiah" })).toBeVisible();
-    await page.getByRole("spinbutton", { name: "Budget dalam Rupiah" }).fill("3000000");
+    // RupiahInput berupa type="text" inputMode="numeric" sejak 2 Des 2026 (role textbox).
+    const budget = page.getByRole("textbox", { name: "Budget dalam Rupiah" });
+    await expect(budget).toBeVisible();
+    await budget.fill("3000000");
     await page.getByRole("button", { name: "Kirim" }).click();
     await expect(page).toHaveURL(/budget=3000000/);
   });
