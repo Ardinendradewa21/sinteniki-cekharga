@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import { requireStaff } from "@/lib/auth/dal";
 import { isFresh } from "@/lib/catalog/pricing";
@@ -146,11 +146,11 @@ function safeAdminImageSrc(src: string): string | null {
 
   try {
     const imageUrl = new URL(src);
-    const storageUrl = new URL(process.env.INSFORGE_URL ?? "");
+    const storageUrl = new URL(process.env.SUPABASE_URL ?? "");
     return imageUrl.protocol === "https:" &&
       imageUrl.hostname === storageUrl.hostname &&
       imageUrl.pathname.startsWith(
-        "/api/storage/buckets/product-images/objects/"
+        "/storage/v1/object/public/product-images/"
       )
       ? imageUrl.href
       : null;
@@ -167,7 +167,7 @@ export type AdminBrandOption = { name: string; count: number };
  */
 export async function listAdminProductBrands(): Promise<AdminBrandOption[]> {
   await requireStaff([]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const brands = new Map<string, number>();
 
   // SDK tidak menyediakan DISTINCT untuk query tabel. Baca hanya kolom ringan
@@ -214,7 +214,7 @@ export async function listAdminProductsPage({
   pageSize?: number;
 } = {}): Promise<AdminProductPage> {
   await requireStaff([]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const safePageSize = Math.min(Math.max(Math.trunc(pageSize), 1), 50);
   const requestedPage = Math.max(Math.trunc(page) || 1, 1);
@@ -443,7 +443,7 @@ export async function listAdminProducts(
   now = new Date()
 ): Promise<AdminProductOverviewRow[]> {
   await requireStaff([]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const productRows: {
     id: string;
     slug: string;
@@ -590,7 +590,7 @@ export async function listAdminProducts(
 
 export async function getAdminProduct(id: string): Promise<AdminProductDetail | null> {
   await requireStaff([]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const productRes = await db.from("products").select().eq("id", id).is("deleted_at", null).limit(1);
   // Kegagalan baca tidak boleh tampil sebagai "produk tidak ada" atau "belum
@@ -752,8 +752,8 @@ export type OfferUrlSuggestionGroup = { productId: string; productName: string; 
  */
 export async function listOfferUrlSuggestions(limit = 10): Promise<{ groups: OfferUrlSuggestionGroup[]; total: number }> {
   await requireStaff([]);
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("offer_url_suggestions")
+  const { data, error } = await getAdminClient()
+    .from("offer_url_suggestions")
     .select("offer_id, suggested_url, dismissed_url, seen_at")
     .order("seen_at", { ascending: false })
     .limit(500);
@@ -790,8 +790,8 @@ export async function listOfferUrlSuggestions(limit = 10): Promise<{ groups: Off
 
 export async function listRecentAudit(limit = 20): Promise<AuditRow[]> {
   await requireStaff([]);
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("admin_audit")
+  const { data, error } = await getAdminClient()
+    .from("admin_audit")
     .select("id, actor_email, operation, object_type, object_id, created_at")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -815,8 +815,8 @@ export async function listRecentAudit(limit = 20): Promise<AuditRow[]> {
 export async function listRecentRefreshRuns(now: Date, days = 14): Promise<RefreshRun[]> {
   await requireStaff([]);
   const since = new Date(now.getTime() + 7 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10);
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("price_refresh_runs")
+  const { data, error } = await getAdminClient()
+    .from("price_refresh_runs")
     .select("brand, run_date, status, message")
     .gte("run_date", since)
     .order("run_date", { ascending: false })
@@ -834,8 +834,8 @@ export async function listRecentRefreshRuns(now: Date, days = 14): Promise<Refre
 export async function getStuckRefreshBatches(now: Date): Promise<{ count: number; oldestCreatedAt: string } | null> {
   await requireStaff([]);
   const cutoff = new Date(now.getTime() - STUCK_BATCH_MINUTES * 60_000).toISOString();
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const { data, error } = await getAdminClient()
+    .from("import_batches")
     .select("created_at")
     .eq("origin", "schedule")
     .eq("status", "queued")
@@ -867,7 +867,7 @@ export type AdminNavCounts = Partial<Record<"/admin/products" | "/admin/ulasan" 
 
 export async function getAdminNavCounts(): Promise<AdminNavCounts> {
   const staff = await requireStaff(["sales", "adops", "finance", "legal"]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const safeCount = async (query: PromiseLike<{ count: number | null; error: unknown }>) => {
     try {
       const { count, error } = await query;
@@ -900,7 +900,7 @@ export async function getAdminNavCounts(): Promise<AdminNavCounts> {
  */
 export async function getImportQuality(now: Date): Promise<ImportQuality> {
   await requireStaff([]);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const count = async (query: PromiseLike<{ count: number | null; error: unknown }>) => {
     const { count: value, error } = await query;
     if (error) throw new Error("Gagal menghitung kualitas data impor.");

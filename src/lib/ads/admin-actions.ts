@@ -47,7 +47,7 @@ import {
 } from "@/lib/ads/admin-storage";
 import { ADS_CACHE_TAG } from "@/lib/ads/decision";
 import { requireStaff } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 
 /**
  * Aksi tulis modul iklan. Urutannya sama dengan aksi admin lain
@@ -59,7 +59,7 @@ import { getInsforgeAdminClient } from "@/lib/backend/insforge";
 const BASE = "/admin/iklan";
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 function fail(error: string): AdActionState {

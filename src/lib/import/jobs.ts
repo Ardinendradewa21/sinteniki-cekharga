@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/admin/audit";
 import type { AdminSession } from "@/lib/auth/dal";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import {
   addToProgress,
@@ -94,7 +94,7 @@ type StepResult = {
 };
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 function actorOf(batch: LoadedBatch): AdminSession {

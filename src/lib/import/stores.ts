@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectAll } from "@/lib/backend/paged-read";
 
 /**
@@ -38,8 +38,8 @@ export async function loadStoreResolver(): Promise<StoreResolver> {
  * tidak punya kolom `id`, jadi dibaca langsung, bukan lewat `selectAll`.
  */
 export async function loadSlugRedirects(): Promise<Map<string, string>> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("product_slug_redirects")
+  const { data, error } = await getAdminClient()
+    .from("product_slug_redirects")
     .select("old_slug, product_id")
     .order("old_slug", { ascending: true })
     .range(0, 4999);

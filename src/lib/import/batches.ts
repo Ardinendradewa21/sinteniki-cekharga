@@ -4,7 +4,7 @@ import type { AdminSession } from "@/lib/auth/dal";
 import { loadRawRowList, stageRawRows } from "@/lib/import/raw-rows";
 import type { CorrectionSummary } from "@/lib/import/corrections";
 import type { Correction } from "@/lib/import/normalize";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import { recordAudit } from "@/lib/admin/audit";
 import type { CsvRow } from "@/lib/import/csv-parser";
@@ -218,8 +218,8 @@ async function insertBatchShell({
   malformedLines: number[];
   admin: AdminSession;
 }): Promise<string | null> {
-  const inserted = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const inserted = await getAdminClient()
+    .from("import_batches")
     .insert([
       {
         kind,
@@ -247,7 +247,7 @@ async function insertBatchShell({
 
 /** Item rencana untuk satu batch. Item lama dihapus dulu, jadi aman diulang. */
 export async function writePlanItems(batchId: string, plan: ImportPlan): Promise<boolean> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const cleared = await db.from("import_items").delete().eq("batch_id", batchId);
   if (cleared.error) return false;
   const itemRows = plan.items.map((item, position) => ({
@@ -322,7 +322,7 @@ export async function createBatch({
     await stageRawRows(batchId, "follow_up", stripped.followUpRows);
     if (!(await writePlanItems(batchId, plan))) throw new Error("item");
   } catch {
-    await getInsforgeAdminClient().database.from("import_batches").delete().eq("id", batchId);
+    await getAdminClient().from("import_batches").delete().eq("id", batchId);
     return { ok: false, error: "Pratinjau gagal disimpan." };
   }
 
@@ -377,7 +377,7 @@ export async function stageUpload({
     await stageRawRows(batchId, role, rows);
     await stageRawRows(batchId, "follow_up", stripped.followUpRows);
   } catch {
-    await getInsforgeAdminClient().database.from("import_batches").delete().eq("id", batchId);
+    await getAdminClient().from("import_batches").delete().eq("id", batchId);
     return { ok: false, error: "Baris berkas gagal disimpan. Coba unggah ulang." };
   }
   return { ok: true, id: batchId };
@@ -399,7 +399,7 @@ export async function listBatches(
   limit = 15,
   { excludeScheduled = false }: { excludeScheduled?: boolean } = {}
 ): Promise<BatchSummary[]> {
-  let query = getInsforgeAdminClient().database.from("import_batches").select(SUMMARY_COLUMNS);
+  let query = getAdminClient().from("import_batches").select(SUMMARY_COLUMNS);
   if (excludeScheduled) query = query.neq("origin", "schedule");
   const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
   if (error) throw new Error("Daftar batch impor gagal dibaca.");
@@ -409,8 +409,8 @@ export async function listBatches(
 /** Ringkasan satu batch (tanpa item), untuk polling progres yang ringan. */
 export async function getBatchSummary(id: string): Promise<BatchSummary | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const { data, error } = await getAdminClient()
+    .from("import_batches")
     .select(SUMMARY_COLUMNS)
     .eq("id", id)
     .limit(1);
@@ -427,7 +427,7 @@ type ProductLineage = {
 
 /** Asal data satu produk: batch yang membuat dan terakhir memperbaruinya (Fase 4). */
 export async function getProductLineage(productId: string): Promise<ProductLineage | null> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { data } = await db
     .from("products")
     .select("last_source, created_by_batch_id, updated_by_batch_id")
@@ -451,14 +451,14 @@ export async function getProductLineage(productId: string): Promise<ProductLinea
 /** ID batch harga resmi lanjutan dari laporan batch spesifikasi, bila ada. */
 export async function getFollowUpBatchId(id: string): Promise<string | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data } = await getInsforgeAdminClient().database.from("import_batches").select("report").eq("id", id).limit(1);
+  const { data } = await getAdminClient().from("import_batches").select("report").eq("id", id).limit(1);
   const report = ((data ?? [])[0] as { report?: { followUpBatchId?: string } | null } | undefined)?.report;
   return report?.followUpBatchId ?? null;
 }
 
 export async function getBatch(id: string): Promise<BatchDetail | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { data, error } = await db
     .from("import_batches")
     .select(`${SUMMARY_COLUMNS}, options, malformed_lines, report`)
@@ -508,8 +508,8 @@ export async function getBatch(id: string): Promise<BatchDetail | null> {
 }
 
 export async function discardBatch(id: string, admin: AdminSession): Promise<boolean> {
-  const { error } = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const { error } = await getAdminClient()
+    .from("import_batches")
     .update({ status: "discarded" })
     .eq("id", id)
     .eq("status", "draft");
@@ -526,8 +526,8 @@ export async function discardBatch(id: string, admin: AdminSession): Promise<boo
  */
 export async function expireStaleDrafts(admin: AdminSession | null): Promise<number> {
   const cutoff = new Date(Date.now() - DRAFT_TTL_DAYS * 86_400_000).toISOString();
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const { data, error } = await getAdminClient()
+    .from("import_batches")
     .update({
       status: "discarded",
       report: { error: `Kedaluwarsa: tidak ditinjau lebih dari ${DRAFT_TTL_DAYS} hari.`, summary: null },
@@ -552,7 +552,7 @@ export async function expireStaleDrafts(admin: AdminSession | null): Promise<num
 
 /** Menandai sekumpulan item dalam kelompok kecil (filter `.in()` masuk URL). */
 async function updateItems(ids: readonly string[], values: Record<string, unknown>): Promise<boolean> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   for (const group of chunk(ids, 80)) {
     const { error } = await db.from("import_items").update(values).in("id", group);
     if (error) {
@@ -577,7 +577,7 @@ export async function queueBatch(
   admin: AdminSession,
   { skipFollowUp = false }: { skipFollowUp?: boolean } = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { data, error } = await db.from("import_batches").select("id, status, options, created_at").eq("id", id).limit(1);
   const batch = (data ?? [])[0] as
     | { id: string; status: BatchStatus; options: BatchOptions; created_at: string }
@@ -661,8 +661,8 @@ const SCHEDULED_BATCH_RETENTION_DAYS = 30;
  */
 export async function purgeScheduledBatches(now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - SCHEDULED_BATCH_RETENTION_DAYS * 86_400_000).toISOString();
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("import_batches")
+  const { data, error } = await getAdminClient()
+    .from("import_batches")
     .delete()
     .eq("origin", "schedule")
     .in("status", ["applied", "partial", "failed", "discarded", "reverted"])
@@ -680,7 +680,7 @@ export async function retryFailedItems(
   id: string,
   admin: AdminSession
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { data } = await db.from("import_batches").select("status, progress").eq("id", id).limit(1);
   const batch = (data ?? [])[0] as { status: BatchStatus; progress: unknown } | undefined;
   if (!batch || (batch.status !== "partial" && batch.status !== "failed")) {
@@ -810,8 +810,8 @@ export async function recordMissingOfficialPrices(
   });
   if (missing.length === 0) return 0;
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("price_checks")
+  const { error } = await getAdminClient()
+    .from("price_checks")
     .upsert(
       missing.map((offerId) => ({
         offer_id: offerId,

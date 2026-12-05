@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { unstable_cache } from "next/cache";
 
 import { jakartaDay } from "@/lib/ads/dates";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectAll } from "@/lib/backend/paged-read";
 
 /**
@@ -33,7 +33,7 @@ export function deviceFrom(userAgent: string | null): "desktop" | "mobile" {
 
 function hashSecret(): string {
   // Rahasia server; tanpa ini dedupe_key bisa ditebak dari luar.
-  const secret = process.env.ADS_EVENT_SECRET || process.env.INSFORGE_API_KEY;
+  const secret = process.env.ADS_EVENT_SECRET || process.env.SUPABASE_SECRET_KEY;
   if (!secret) throw new Error("ADS_EVENT_SECRET belum diset.");
   return secret;
 }
@@ -71,7 +71,7 @@ export const AD_EVENT_CAPS = {
  */
 export function sourceTags(headers: Headers): { sessionTag: string | null; networkTag: string | null } {
   const ip = clientIp(headers);
-  const secret = process.env.ADS_EVENT_SECRET || process.env.INSFORGE_API_KEY;
+  const secret = process.env.ADS_EVENT_SECRET || process.env.SUPABASE_SECRET_KEY;
   // Tanpa IP atau rahasia: event tetap dicatat, hanya tanpa batas harian.
   if (!ip || !secret) return { sessionTag: null, networkTag: null };
   const day = jakartaDay();
@@ -130,10 +130,10 @@ export async function recordAdEvents(
       : [];
   });
   if (rows.length === 0) return;
-  const client = getInsforgeAdminClient();
+  const client = getAdminClient();
   // Batas harian dicek dan event disimpan dalam satu panggilan database
   // (migrasi 20261121090000), supaya hitungannya sama di semua instance.
-  const { error } = await client.database.rpc("ad_record_events", {
+  const { error } = await client.rpc("ad_record_events", {
     p_events: rows,
     p_session_impr_cap: AD_EVENT_CAPS.sessionImpressions,
     p_session_click_cap: AD_EVENT_CAPS.sessionClicks,
@@ -144,7 +144,7 @@ export async function recordAdEvents(
   // Cadangan (aturan system design 7): simpan tanpa cek batas daripada
   // kehilangan event. Dedupe per menit tetap berlaku lewat indeks unik.
   console.error("[iklan] ad_record_events gagal, memakai simpan langsung:", error);
-  const fallback = await client.database
+  const fallback = await client
     .from("ad_events")
     .upsert(
       // Tanpa kolom tag: bila RPC gagal karena migrasi belum ada, kolomnya juga belum ada.

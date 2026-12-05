@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { getAuthActions } from "@/lib/auth/insforge-ssr";
+import { getServerAuthClient } from "@/lib/auth/supabase-ssr";
 import { clientIp, createRateLimiter } from "@/lib/rate-limit";
 
 /** Percobaan masuk per kombinasi IP + email, dan total per instance. */
@@ -44,7 +44,7 @@ export async function signInAction(
     };
   }
 
-  const auth = await getAuthActions();
+  const { auth } = await getServerAuthClient();
   const { data, error } = await auth.signInWithPassword({ email, password });
 
   if (error || !data?.user) {
@@ -55,7 +55,8 @@ export async function signInAction(
 }
 
 export async function signOutAction() {
-  const auth = await getAuthActions();
-  await auth.signOut();
+  const { auth } = await getServerAuthClient();
+  // scope "local": hanya sesi perangkat ini, sesi admin di perangkat lain tetap.
+  await auth.signOut({ scope: "local" });
   redirect("/admin/login");
 }

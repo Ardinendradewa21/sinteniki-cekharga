@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import type { AdminSession } from "@/lib/auth/dal";
 
 /**
@@ -25,8 +25,8 @@ export async function recordAudit(
   objectId: string | null,
   detail?: Record<string, unknown>
 ): Promise<void> {
-  const { error } = await getInsforgeAdminClient()
-    .database.from("admin_audit")
+  const { error } = await getAdminClient()
+    .from("admin_audit")
     .insert([
       {
         // Pekerjaan terjadwal tidak punya akun; emailnya menjadi label pelaku.

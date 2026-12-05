@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { recordAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { invalidateComparePairs } from "@/lib/catalog/compare-pairs";
 
 /**
@@ -32,7 +32,7 @@ export async function addComparePairAction(formData: FormData): Promise<void> {
   if (!parsed.success) redirect(`${PAGE}?galat=pilihan`);
   const { productA, productB } = parsed.data;
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { data: products } = await db
     .from("products")
     .select("id, status")
@@ -56,7 +56,7 @@ export async function removeComparePairAction(formData: FormData): Promise<void>
   const admin = await requireStaff([]);
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success) redirect(`${PAGE}?galat=pilihan`);
-  const { error } = await getInsforgeAdminClient().database.from("compare_pairs").delete().eq("id", id.data);
+  const { error } = await getAdminClient().from("compare_pairs").delete().eq("id", id.data);
   if (error) redirect(`${PAGE}?galat=hapus`);
   await recordAudit(admin, "perbandingan.hapus", "compare_pair", id.data);
   refreshPublicPages();

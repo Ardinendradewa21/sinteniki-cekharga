@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AdminSession } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import { chunk } from "@/lib/import/batch";
 import { createBatch, queuePlannedItems } from "@/lib/import/batches";
@@ -49,7 +49,7 @@ type RefreshOutcome = {
 };
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 /** Penawaran tersimpan yang tautannya mengarah ke host situs resmi merek itu. */

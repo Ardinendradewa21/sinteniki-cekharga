@@ -2,7 +2,7 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import type { PairSlugs } from "@/lib/catalog/compare-pair-rules";
 
@@ -39,8 +39,8 @@ export function invalidateComparePairs(): void {
 }
 
 async function fetchComparePairs(): Promise<ComparePair[]> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("compare_pairs")
+  const { data, error } = await getAdminClient()
+    .from("compare_pairs")
     .select("id, product_a, product_b, created_at")
     .order("created_at", { ascending: true })
     .limit(500);

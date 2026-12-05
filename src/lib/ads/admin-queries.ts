@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectAll, selectWhereIn } from "@/lib/backend/paged-read";
 import { computeBilling, type Billing, type PricingModel } from "@/lib/ads/billing";
 import type { IoStatus } from "@/lib/ads/admin-schema";
@@ -11,7 +11,7 @@ import type { IoStatus } from "@/lib/ads/admin-schema";
  */
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 function must<T>(result: { data: T | null; error: unknown }, what: string): T {

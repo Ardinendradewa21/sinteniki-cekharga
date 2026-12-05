@@ -1,4 +1,4 @@
-import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { getPublicClient } from "@/lib/backend/supabase";
 import { describeError } from "@/lib/backend/paged-read";
 import { getDataSourceMode } from "@/lib/config";
 
@@ -28,7 +28,7 @@ async function readEntries() {
     );
   });
   try {
-    return await Promise.race([getInsforgePublicClient().database.rpc("ad_ads_txt"), timeout]);
+    return await Promise.race([getPublicClient().rpc("ad_ads_txt"), timeout]);
   } finally {
     clearTimeout(timer);
   }

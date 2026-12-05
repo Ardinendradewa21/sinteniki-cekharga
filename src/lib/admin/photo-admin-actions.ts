@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/auth/dal";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { normalizeColorName } from "@/lib/import/colors";
 import { galleryLimitIssue, groupPhotosByColor, movePhoto, type ManagedPhoto } from "@/lib/import/photo-rules";
 import { PRODUCT_IMAGE_BUCKET } from "@/lib/import/product-images";
@@ -22,7 +22,7 @@ export type PhotoActionState = { error: string | null; message: string | null };
 const UUID = /^[0-9a-f-]{36}$/i;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 type PhotoRow = ManagedPhoto & { product_id: string; storage_key: string | null };
@@ -122,7 +122,7 @@ export async function deletePhotoAction(_prev: PhotoActionState, formData: FormD
   const removed = ((data ?? []) as { storage_key: string | null; original_url: string | null; color: string | null }[])[0];
   if (error || !removed) return { error: "Foto gagal dihapus.", message: null };
   if (removed.storage_key) {
-    const gone = await getInsforgeAdminClient().storage.from(PRODUCT_IMAGE_BUCKET).remove(removed.storage_key);
+    const gone = await getAdminClient().storage.from(PRODUCT_IMAGE_BUCKET).remove([removed.storage_key]);
     if (gone.error) console.error("[foto] objek storage gagal dihapus:", removed.storage_key, gone.error);
   }
   await recordAudit(admin, "foto.hapus", "product", ids.productId, {

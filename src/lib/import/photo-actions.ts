@@ -1,6 +1,6 @@
 "use server";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { recordAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/auth/dal";
 import { isImageUsageBasis } from "@/lib/import/image-rights";
@@ -42,8 +42,8 @@ export async function reprocessPhotosAction(): Promise<PhotoReprocessReport> {
   const step = await processPhotoStep(STEP_BUDGET_MS);
   const counts = await photoJobCounts({ kind: "reprocess" });
 
-  const { data } = await getInsforgeAdminClient()
-    .database.from("photo_jobs")
+  const { data } = await getAdminClient()
+    .from("photo_jobs")
     .select("alt, last_error")
     .eq("kind", "reprocess")
     .eq("status", "failed")

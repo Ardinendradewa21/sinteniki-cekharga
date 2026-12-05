@@ -9,7 +9,7 @@ import type { ActionState } from "@/lib/admin/actions";
 import { recordAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/auth/dal";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { cardColumns, cardFieldsSchema } from "@/lib/reviews/card-input";
 import { getCandidate, getReviewForEdit } from "@/lib/reviews/queries";
 import { enqueueChannelSync } from "@/lib/reviews/sync";
@@ -27,7 +27,7 @@ import { processScrapeStep } from "@/lib/scrape/jobs";
 const PANEL = "/admin/ulasan";
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 function done(path: string, query: Record<string, string>): never {

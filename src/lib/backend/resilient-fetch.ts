@@ -1,5 +1,11 @@
 /**
- * `fetch` untuk SDK InsForge: permintaan baca yang macet dicoba ulang sekali.
+ * `fetch` untuk klien backend: permintaan baca yang macet dicoba ulang sekali.
+ *
+ * Sejak 5 Des 2026 dipakai klien Supabase (`supabase.ts`). Riwayat di bawah
+ * berasal dari InsForge dan tetap berlaku: soket keep-alive basi bisa terjadi
+ * di belakang gateway mana pun. supabase-js TIDAK punya batas waktu bawaan, jadi
+ * tulis juga diberi batas (`WRITE_TIMEOUT_MS`, aturan System Design 7), tanpa
+ * pernah diulang.
  *
  * Backend InsForge menutup koneksi HTTP yang menganggur setelah 65 detik.
  * Fungsi Vercel yang hangat bisa memakai ulang soket yang sudah ditutup itu,
@@ -32,6 +38,13 @@ const READ_ATTEMPT_TIMEOUT_MS = 12_000;
 /** Lama jeda setelah backend terbukti tidak menjawab. */
 const BREAKER_COOLDOWN_MS = 20_000;
 
+/**
+ * Batas tulis (POST/PATCH/DELETE, termasuk RPC). Sama dengan timeout SDK
+ * InsForge sebelumnya. Tulis yang terputus bisa sudah tersimpan di server, jadi
+ * tidak diulang; pemanggil membaca galatnya seperti galat jaringan lain.
+ */
+const WRITE_TIMEOUT_MS = 30_000;
+
 export type Breaker = { openUntil: number; now: () => number };
 
 export function createBreaker(now: () => number = Date.now): Breaker {
@@ -45,15 +58,19 @@ export function resilientFetch(
   base: typeof fetch = (input, init) => globalThis.fetch(input, init),
   attemptTimeoutMs = READ_ATTEMPT_TIMEOUT_MS,
   breaker: Breaker = sharedBreaker,
-  cooldownMs = BREAKER_COOLDOWN_MS
+  cooldownMs = BREAKER_COOLDOWN_MS,
+  writeTimeoutMs = WRITE_TIMEOUT_MS
 ): typeof fetch {
   return async (input, init) => {
     if (breaker.now() < breaker.openUntil) {
-      throw new Error("InsForge tidak menjawab; permintaan ditunda sampai jeda pemutus habis.");
+      throw new Error("Backend tidak menjawab; permintaan ditunda sampai jeda pemutus habis.");
     }
 
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    if (method !== "GET" && method !== "HEAD") return base(input, init);
+    if (method !== "GET" && method !== "HEAD") {
+      const timeout = AbortSignal.timeout(writeTimeoutMs);
+      return base(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+    }
 
     for (let attempt = 1; ; attempt += 1) {
       const timeout = AbortSignal.timeout(attemptTimeoutMs);
@@ -67,13 +84,13 @@ export function resilientFetch(
           // Satu baris log per jeda, bukan satu per permintaan yang tertahan.
           if (breaker.now() >= breaker.openUntil) {
             console.error(
-              `[insforge] backend tidak menjawab 2 × ${attemptTimeoutMs} ms; permintaan ditolak cepat selama ${cooldownMs / 1000} detik.`
+              `[backend] tidak menjawab 2 × ${attemptTimeoutMs} ms; permintaan ditolak cepat selama ${cooldownMs / 1000} detik.`
             );
           }
           breaker.openUntil = breaker.now() + cooldownMs;
           throw error;
         }
-        console.warn(`[insforge] baca macet > ${attemptTimeoutMs} ms, dicoba ulang di koneksi baru.`);
+        console.warn(`[backend] baca macet > ${attemptTimeoutMs} ms, dicoba ulang di koneksi baru.`);
       }
     }
   };

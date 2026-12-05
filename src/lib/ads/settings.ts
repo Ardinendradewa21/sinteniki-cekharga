@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { getDataSourceMode } from "@/lib/config";
 
 /**
@@ -22,7 +22,7 @@ const EMPTY: AdSettings = { adsenseClient: null, salesEmail: null, salesWhatsapp
 
 const load = unstable_cache(
   async (): Promise<AdSettings> => {
-    const { data, error } = await getInsforgeAdminClient().database.from("ad_settings").select("key, value");
+    const { data, error } = await getAdminClient().from("ad_settings").select("key, value");
     if (error) throw new Error("Pengaturan iklan gagal dibaca.");
     const map = new Map(((data ?? []) as { key: string; value: string | null }[]).map((row) => [row.key, row.value]));
     const clean = (key: string) => map.get(key)?.trim() || null;

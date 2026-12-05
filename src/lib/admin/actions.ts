@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireStaff } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
 import { recordAudit } from "@/lib/admin/audit";
 import { loadPublishBlockers } from "@/lib/admin/publish-gate";
@@ -98,8 +98,8 @@ export async function createProductAction(
   }
   const input = parsed.data;
 
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("products")
+  const { data, error } = await getAdminClient()
+    .from("products")
     .insert([
       {
         // Jejak asal (Fase 4): dibuat langsung di admin, bukan oleh batch impor.
@@ -150,7 +150,7 @@ export async function updateProductAction(
     return fail(parsed.error.issues[0]?.message ?? "Masukan tidak valid.");
   }
   const input = parsed.data;
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const previous = await db.from("products").select("slug").eq("id", productId).limit(1);
   const previousSlug = ((previous.data ?? [])[0] as { slug: string } | undefined)?.slug;
@@ -202,7 +202,7 @@ export async function setProductStatusAction(formData: FormData): Promise<void> 
 
   if (!productId || (status !== "draft" && status !== "published")) return;
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   // Gerbang terbit (PB-15): produk tanpa varian atau tanpa penawaran aktif
   // menghasilkan halaman publik tanpa harga dan tanpa tempat membeli. Lebih
@@ -251,7 +251,7 @@ export async function setProductsStatusBulkAction(formData: FormData): Promise<v
     redirect(adminProductsResultHref(formData, { galat: "pilihan-status" }));
   }
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const selected = await db
     .from("products")
     .select("id, slug, status")
@@ -341,8 +341,8 @@ export async function deleteProductAction(formData: FormData): Promise<void> {
     redirect(`/admin/products/${productId}?galat=konfirmasi`);
   }
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("products")
+  const { error } = await getAdminClient()
+    .from("products")
     .update({ deleted_at: new Date().toISOString(), status: "draft" })
     .eq("id", productId)
     .is("deleted_at", null);
@@ -373,7 +373,7 @@ export async function deleteProductsBulkAction(formData: FormData): Promise<void
     redirect(adminProductsResultHref(formData, { galat: "pilihan-hapus" }));
   }
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const selected = await db
     .from("products")
     .select("id, slug")
@@ -420,7 +420,7 @@ export async function deleteProductsBulkAction(formData: FormData): Promise<void
 
 /* ------------------------------------------------------------- kepemilikan */
 
-type Db = ReturnType<typeof getInsforgeAdminClient>["database"];
+type Db = ReturnType<typeof getAdminClient>;
 
 /** Varian milik produk ini? Formulir bisa diubah, jadi id varian dari browser tidak dipercaya. */
 async function variantOfProduct(db: Db, variantId: string, productId: string): Promise<boolean | null> {
@@ -488,8 +488,8 @@ export async function addVariantAction(
     return fail(parsed.error.issues[0]?.message ?? "Masukan varian tidak valid.");
   }
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("variants")
+  const { error } = await getAdminClient()
+    .from("variants")
     .insert([
       {
         product_id: productId,
@@ -524,7 +524,7 @@ export async function deleteVariantAction(formData: FormData): Promise<void> {
   const productId = String(formData.get("productId") ?? "");
   if (!variantId) return;
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   if (!(await variantOfProduct(db, variantId, productId))) {
     redirect(`/admin/products/${productId}?galat=varian-gagal`);
   }
@@ -561,7 +561,7 @@ export async function addOfferAction(
     return fail(parsed.error.issues[0]?.message ?? "Masukan penawaran tidak valid.");
   }
   const input = parsed.data;
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const owned = await variantOfProduct(db, input.variantId, productId);
   if (owned === null) return fail("Gagal memeriksa varian. Coba lagi.");
@@ -637,7 +637,7 @@ export async function deleteOfferAction(formData: FormData): Promise<void> {
   const offerId = String(formData.get("offerId") ?? "");
   const productId = String(formData.get("productId") ?? "");
   if (!offerId) return;
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const owner = await offerOfProduct(db, offerId, productId);
   if (!owner.ok || !owner.offer) redirect(`/admin/products/${productId}?galat=penawaran-gagal#penawaran`);
 
@@ -669,7 +669,7 @@ export async function restoreOfferAction(formData: FormData): Promise<void> {
   const offerId = String(formData.get("offerId") ?? "");
   const productId = String(formData.get("productId") ?? "");
   if (!offerId || !productId) redirect("/admin/products");
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const owner = await offerOfProduct(db, offerId, productId);
   if (!owner.ok || !owner.offer || !owner.offer.deleted) {
@@ -705,7 +705,7 @@ export async function resolveOfferUrlAction(formData: FormData): Promise<void> {
   if (!parsed.success) redirect("/admin/products");
   const { offerId, productId, keputusan } = parsed.data;
   const back = (key: string) => redirect(`/admin/products/${productId}?${key}#penawaran`);
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
 
   const [suggestionRes, offerRes] = await Promise.all([
     db.from("offer_url_suggestions").select("suggested_url, dismissed_url").eq("offer_id", offerId).limit(1),
@@ -793,7 +793,7 @@ export async function recordPriceAction(
   }
   const { offerId, priceIdr } = parsed.data;
 
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   // Harga hanya untuk penawaran aktif milik produk ini: harga di penawaran
   // terhapus tidak tampil di mana pun, jadi admin mengira sudah tersimpan.
   const owner = await offerOfProduct(db, offerId, productId);
@@ -826,8 +826,8 @@ export async function addReviewAction(
   }
   const input = parsed.data;
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("review_summaries")
+  const { error } = await getAdminClient()
+    .from("review_summaries")
     .insert([
       {
         product_id: productId,
@@ -863,8 +863,8 @@ export async function setReviewStatusAction(formData: FormData): Promise<void> {
   const status = String(formData.get("status") ?? "");
   if (!reviewId || (status !== "draft" && status !== "published")) return;
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("review_summaries")
+  const { error } = await getAdminClient()
+    .from("review_summaries")
     .update({ status })
     .eq("id", reviewId);
 
@@ -888,8 +888,8 @@ export async function deleteReviewAction(formData: FormData): Promise<void> {
   const productId = String(formData.get("productId") ?? "");
   if (!reviewId) return;
 
-  const { error } = await getInsforgeAdminClient()
-    .database.from("review_summaries")
+  const { error } = await getAdminClient()
+    .from("review_summaries")
     .delete()
     .eq("id", reviewId);
 
@@ -920,8 +920,8 @@ export async function recordFailedCheckAction(formData: FormData): Promise<void>
    * pemeriksaan gagal ikut menulis observasi, harga lama akan tampak baru
    * diperiksa padahal justru sedang tidak bisa dipastikan.
    */
-  const { error } = await getInsforgeAdminClient()
-    .database.from("price_checks")
+  const { error } = await getAdminClient()
+    .from("price_checks")
     .insert([
       {
         offer_id: offerId,

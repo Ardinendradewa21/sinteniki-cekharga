@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import type { CsvRow } from "@/lib/import/csv-parser";
 import { IMAGE_HOST_ISSUE, imageSourceName, safeHttpsImageUrl } from "@/lib/import/image-hosts";
 import { removePlainBackground } from "@/lib/import/image-matte";
@@ -360,25 +360,30 @@ async function storeImage(
   const optimized = await optimizeImage(downloaded.bytes);
   if (!optimized.ok) return optimized;
 
-  const bucket = getInsforgeAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
-  const uploaded = await bucket.upload(storageKey, optimized.blob);
+  const bucket = getAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
+  // Key deterministik (hash URL + versi pipeline): unggah ulang foto yang sama
+  // menimpa objek berisi sama, bukan gagal "sudah ada". contentType wajib karena
+  // bucket hanya menerima image/webp.
+  const uploaded = await bucket.upload(storageKey, optimized.blob, {
+    contentType: "image/webp",
+    upsert: true,
+  });
   if (uploaded.error || !uploaded.data) {
     console.error("[foto] unggah ke Storage gagal:", storageKey, uploaded.error);
     return { ok: false, reason: "Gambar gagal disimpan ke Storage." };
   }
 
-  const stored = uploaded.data as { key?: string; url?: string };
-  const key = stored.key || storageKey;
-  const publicUrl = stored.url || bucket.getPublicUrl(key).data?.publicUrl;
+  const key = uploaded.data.path || storageKey;
+  const publicUrl = bucket.getPublicUrl(key).data.publicUrl;
   if (!publicUrl) {
-    await bucket.remove(key);
+    await bucket.remove([key]);
     return { ok: false, reason: "Storage tidak mengembalikan URL publik gambar." };
   }
   return { ok: true, key, publicUrl };
 }
 
 function removeStoredImage(key: string) {
-  return getInsforgeAdminClient().storage.from(PRODUCT_IMAGE_BUCKET).remove(key);
+  return getAdminClient().storage.from(PRODUCT_IMAGE_BUCKET).remove([key]);
 }
 
 type PhotoRow = {
@@ -390,8 +395,8 @@ type PhotoRow = {
 };
 
 async function productPhotos(productId: string): Promise<PhotoRow[] | null> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("product_assets")
+  const { data, error } = await getAdminClient()
+    .from("product_assets")
     .select("id, storage_key, original_url, color, is_cover")
     .eq("product_id", productId)
     .eq("kind", "photo")
@@ -415,7 +420,7 @@ async function updateMetadataOnly(
   if (candidate.color && !photo.color) patch.color = candidate.color;
   if (!photo.is_cover && shouldBecomeCover(photos, color, Boolean(candidate.isCover))) patch.is_cover = true;
   if (Object.keys(patch).length === 0) return { ok: true, outcome: "unchanged" };
-  const { error } = await getInsforgeAdminClient().database.from("product_assets").update(patch).eq("id", photo.id);
+  const { error } = await getAdminClient().from("product_assets").update(patch).eq("id", photo.id);
   return error ? { ok: false, reason: "Warna atau sampul foto gagal dicatat." } : { ok: true, outcome: "updated" };
 }
 
@@ -433,7 +438,7 @@ async function saveAssetRow(
   batchId: string | null,
   photos: readonly PhotoRow[] = []
 ): Promise<ProductImageImportResult> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const color = candidate.color ?? existing?.color ?? null;
   const payload = {
     product_id: productId,
@@ -585,7 +590,7 @@ type OutdatedPhoto = {
 export async function listOutdatedPhotos(): Promise<
   { outdated: OutdatedPhoto[]; withoutOrigin: number } | { error: string }
 > {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const rows: OutdatedPhoto[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
@@ -611,8 +616,8 @@ export async function listOutdatedPhotos(): Promise<
  * tercatat. Foto yang ternyata sudah versi terbaru dilewati sebagai "unchanged".
  */
 export async function reprocessAssetPhoto(assetId: string, retrievedAt: string): Promise<ProductImageImportResult> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("product_assets")
+  const { data, error } = await getAdminClient()
+    .from("product_assets")
     .select("id, product_id, storage_key, original_url, alt, source, source_url, usage_rights, usage_basis, color")
     .eq("id", assetId)
     .limit(1);

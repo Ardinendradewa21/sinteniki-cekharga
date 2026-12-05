@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import type { CsvRow } from "@/lib/import/csv-parser";
 import { chunk, mapWithConcurrency } from "@/lib/import/batch";
 
@@ -29,7 +29,7 @@ const POSITION_CHUNK = 200;
 const PAGE_SIZE = 1000;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 export async function stageRawRows(batchId: string, role: RawRole, rows: readonly CsvRow[]): Promise<void> {

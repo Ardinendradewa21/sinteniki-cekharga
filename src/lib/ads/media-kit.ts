@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { getDataSourceMode } from "@/lib/config";
 import type { PricingModel } from "@/lib/ads/billing";
 
@@ -24,7 +24,7 @@ type MediaKitSlot = {
 
 const load = unstable_cache(
   async (): Promise<MediaKitSlot[]> => {
-    const db = getInsforgeAdminClient().database;
+    const db = getAdminClient();
     const [slots, rates] = await Promise.all([
       db
         .from("ad_slots")

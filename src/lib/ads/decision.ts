@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { getPublicClient } from "@/lib/backend/supabase";
 import { pickCandidate } from "@/lib/ads/selection";
 import { getDataSourceMode } from "@/lib/config";
 
@@ -76,7 +76,7 @@ export const ADS_CACHE_TAG = "ads";
 
 const loadLive = unstable_cache(
   async (): Promise<LiveRow[]> => {
-    const { data, error } = await getInsforgePublicClient().database.rpc("ad_live_creatives");
+    const { data, error } = await getPublicClient().rpc("ad_live_creatives");
     if (error) throw new Error("Iklan tayang gagal dibaca.");
     return (data ?? []) as LiveRow[];
   },
@@ -86,7 +86,7 @@ const loadLive = unstable_cache(
 
 const loadSlots = unstable_cache(
   async (): Promise<LiveSlot[]> => {
-    const { data, error } = await getInsforgePublicClient().database.rpc("ad_active_slots");
+    const { data, error } = await getPublicClient().rpc("ad_active_slots");
     if (error) throw new Error("Slot iklan gagal dibaca.");
     return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
       code: String(row.code),

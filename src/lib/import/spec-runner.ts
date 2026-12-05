@@ -3,7 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 
 import type { AdminSession } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
 import { recordAudit } from "@/lib/admin/audit";
 import type { CsvRow } from "@/lib/import/csv-parser";
@@ -109,8 +109,8 @@ async function insertProductSingly(
   retrievedAt: string,
   lineage: Lineage
 ): Promise<SaveResult> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("products")
+  const { data, error } = await getAdminClient()
+    .from("products")
     .insert([newProductRow(valid, retrievedAt, lineage)])
     .select("id");
   if (error) {
@@ -158,7 +158,7 @@ async function saveCandidates(
   retrievedAt: string,
   lineage: Lineage
 ): Promise<Map<string, SaveResult>> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const results = new Map<string, SaveResult>();
 
   const existingRows = await selectWhereIn(

@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import {
   CONTRACT_FILE_MAX_BYTES,
   CREATIVE_IMAGE_MAX_BYTES,
@@ -65,16 +65,16 @@ export async function uploadCreativeImage(
 
   const ext = meta.format === "jpeg" ? "jpg" : meta.format;
   const key = `creatives/${options.lineItemId}/${randomUUID()}.${ext}`;
-  const bucket = getInsforgeAdminClient().storage.from(CREATIVE_BUCKET);
-  const uploaded = await bucket.upload(key, new Blob([bytes], { type: mime }));
+  const bucket = getAdminClient().storage.from(CREATIVE_BUCKET);
+  // contentType wajib: bucket menolak MIME di luar daftar (migrasi bucket Supabase).
+  const uploaded = await bucket.upload(key, bytes, { contentType: mime, upsert: false });
   if (uploaded.error || !uploaded.data) {
     return { ok: false, reason: `${options.label}: gagal disimpan ke Storage.` };
   }
-  const stored = uploaded.data as { key?: string; url?: string };
-  const storedKey = stored.key || key;
-  const url = stored.url || bucket.getPublicUrl(storedKey).data?.publicUrl;
+  const storedKey = uploaded.data.path || key;
+  const url = bucket.getPublicUrl(storedKey).data.publicUrl;
   if (!url) {
-    await bucket.remove(storedKey);
+    await bucket.remove([storedKey]);
     return { ok: false, reason: `${options.label}: Storage tidak mengembalikan URL publik.` };
   }
   return { ok: true, key: storedKey, url };
@@ -90,26 +90,29 @@ export async function uploadContractPdf(file: File, contractNumber: string): Pro
   }
   const safe = contractNumber.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "pks";
   const key = `contracts/${safe}-${randomUUID()}.pdf`;
-  const bucket = getInsforgeAdminClient().storage.from(CONTRACT_BUCKET);
-  const uploaded = await bucket.upload(key, new Blob([bytes], { type: "application/pdf" }));
+  const bucket = getAdminClient().storage.from(CONTRACT_BUCKET);
+  const uploaded = await bucket.upload(key, bytes, { contentType: "application/pdf", upsert: false });
   if (uploaded.error || !uploaded.data) return { ok: false, reason: "PKS gagal disimpan ke Storage." };
-  const stored = uploaded.data as { key?: string };
-  return { ok: true, key: stored.key || key, url: "" };
+  return { ok: true, key: uploaded.data.path || key, url: "" };
 }
 
 export async function removeObjects(bucket: string, keys: (string | null | undefined)[]): Promise<void> {
-  const storage = getInsforgeAdminClient().storage.from(bucket);
-  for (const key of keys) {
-    if (!key) continue;
-    const { error } = await storage.remove(key);
-    if (error) console.error(`[iklan-admin] gagal menghapus ${bucket}/${key}:`, error);
-  }
+  const paths = keys.filter((key): key is string => Boolean(key));
+  if (paths.length === 0) return;
+  const { error } = await getAdminClient().storage.from(bucket).remove(paths);
+  if (error) console.error(`[iklan-admin] gagal menghapus ${paths.length} objek dari ${bucket}:`, error);
 }
 
-/** Kunci objek dari URL publik bucket ad-creatives (untuk dibersihkan saat materi dihapus). */
+/**
+ * Kunci objek dari URL publik bucket ad-creatives (untuk dibersihkan saat materi
+ * dihapus). Format Supabase `/storage/v1/object/public/<bucket>/<key>`; format
+ * InsForge `/buckets/<bucket>/objects/<key>` tetap dikenali untuk data lama.
+ */
 export function creativeKeyFromUrl(url: string | null): string | null {
   if (!url) return null;
-  const marker = `/buckets/${CREATIVE_BUCKET}/objects/`;
-  const index = url.indexOf(marker);
-  return index === -1 ? null : decodeURIComponent(url.slice(index + marker.length));
+  for (const marker of [`/object/public/${CREATIVE_BUCKET}/`, `/buckets/${CREATIVE_BUCKET}/objects/`]) {
+    const index = url.indexOf(marker);
+    if (index !== -1) return decodeURIComponent(url.slice(index + marker.length).split("?")[0]);
+  }
+  return null;
 }
