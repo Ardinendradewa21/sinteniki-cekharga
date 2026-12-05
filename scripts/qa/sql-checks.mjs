@@ -123,8 +123,9 @@ function query(sql) {
     env: { ...process.env, PGCONNECT_TIMEOUT: "20" },
   });
   if (result.status !== 0) throw Object.assign(new Error("psql gagal"), { stderr: result.stderr || result.error });
-  const line = result.stdout.split(/\r?\n/).find((l) => l.startsWith("["));
-  return line ? JSON.parse(line) : [];
+  // json_agg bisa memecah larik ke beberapa baris; -q membuat stdout hanya berisi JSON itu.
+  const out = result.stdout.trim();
+  return out ? JSON.parse(out.slice(out.indexOf("["))) : [];
 }
 
 let failed = 0;

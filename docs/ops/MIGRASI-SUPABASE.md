@@ -8,6 +8,48 @@ Dokumen ini melengkapi `CLAUDE.md`, tidak menggantikannya. Alur kerja dengan PO,
 
 ---
 
+## 0. Status pelaksanaan (diperbarui 5 Desember 2026)
+
+Branch `migrasi/supabase`. Proyek Supabase `cekharga` (ref `cmnrlcylzomortkbnrhb`, ap-southeast-1).
+
+Keputusan PO (5 Des 2026): data dari snapshot cache plus InsForge bila pulih; Claude membuat dan
+mengisi proyek lewat MCP/psql; lupa sandi lewat email dimatikan (skrip); kunci OpenRouter milik
+sendiri; worker per menit lewat pg_cron; foto yang tidak punya URL gambar asli menyusul.
+
+| Tiket | Status | Catatan |
+|---|---|---|
+| SB-02 skema | Selesai | 43 migrasi via psql (MCP `apply_migration` dengan DROP otomatis ditolak di VS Code). Riwayat di `supabase_migrations.schema_migrations`. RLS 40/40 tabel; anon tanpa hak tulis, hanya 3 RPC iklan publik. |
+| SB-03 klien | Selesai | `src/lib/backend/supabase.ts`; `@insforge/sdk` dihapus. Tulis dibatasi 30 detik di `resilient-fetch.ts` (supabase-js tanpa timeout). |
+| SB-04 pemanggil | Selesai | 45 file. |
+| SB-05 auth | Selesai | `@supabase/ssr`, cookie httpOnly, `getUser()` di DAL, `getClaims()` di proxy. Akun staf belum dibuat (PO menjalankan `scripts/create-admin.mjs`). |
+| SB-06 storage | Selesai | 3 bucket (`20261205090100`). |
+| SB-07 worker | Selesai, menunggu Vault | `20261205100000`: job `cekharga-import-worker` tiap menit, diam sampai Vault `cekharga_worker_url` dan `cekharga_worker_secret` diisi PO setelah produksi pindah. |
+| SB-08 data | Sebagian | Lihat bawah. |
+| SB-09, SB-10 | Belum | Pembersihan dokumen/CLAUDE.md, verifikasi penuh, preview deploy. |
+
+**SB-08, isi data dari snapshot** (`scripts/ops/seed-dari-snapshot.ts`, idempoten). Sumber: cache data
+Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-data-2026-12-05\`
+(di luar Git).
+
+- Masuk: 81 produk (`source_key` diturunkan dari URL GSMArena), 282 varian, 277 penawaran
+  (`store_id` dipetakan lewat slug), 242 harga terakhir, 242 pemeriksaan berhasil terakhir,
+  3 ringkasan ulasan, 6 redirect slug, 5 ilustrasi generik, 144 foto (diunduh ulang dari URL gambar
+  asli lewat `reprocessAssetPhoto`, 0 gagal).
+- Belum ada: 585 foto yang hanya menyimpan URL halaman. Barisnya beserta kunci storage InsForge
+  tercatat di `foto-menunggu-insforge.json` (folder penyelamatan). 56 dari 81 produk sementara tanpa
+  foto (tampil ilustrasi generik).
+- Tidak ada di snapshot: riwayat harga sebelum harga terakhir, data iklan (advertiser, PKS, IO,
+  materi, event), `admin_users`, ulasan YouTube (kanal sudah ada dari migrasi; video/kandidat
+  belum), `compare_pairs`, riwayat impor/job. Diambil dari InsForge bila pulih.
+- Temuan data lama yang ikut terbawa (bukan akibat migrasi): `qa:sql` SQL-04 (2 penawaran Shopee
+  ber-`http://`) dan SQL-12 (113 penawaran belum diperiksa ulang > 7 hari).
+
+**Bila InsForge pulih:** salin foto dari `foto-menunggu-insforge.json` (unduh objek InsForge per
+`insforgeKey`, unggah ke bucket `product-images`, upsert barisnya), lalu tabel yang belum ada di
+atas. Jangan menimpa data yang sudah diubah di Supabase setelah pindah.
+
+---
+
 ## 1. Tujuan dan batasan
 
 1. Mengganti seluruh pemakaian InsForge (database, auth, storage, schedules) dengan Supabase paket gratis,
