@@ -21,9 +21,12 @@ const SIZE = {
 export function DevicePlaceholder({
   size = "md",
   className,
+  preload = false,
 }: {
   size?: keyof typeof SIZE;
   className?: string;
+  /** Di galeri detail ilustrasi ini menjadi LCP: muat lebih dulu, sama seperti foto asli. */
+  preload?: boolean;
 }) {
   return (
     <span className={cn("flex flex-col items-center justify-center gap-2 text-center", className)}>
@@ -33,6 +36,7 @@ export function DevicePlaceholder({
         aria-hidden
         width={140}
         height={210}
+        preload={preload}
         className={cn(SIZE[size], "opacity-50 grayscale")}
       />
       {/* Mewarisi warna konteks (bukan muted-foreground): di atas panggung

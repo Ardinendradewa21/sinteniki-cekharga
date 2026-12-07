@@ -407,6 +407,18 @@ test("resilientFetch: tulis diteruskan sekali, galat jaringan dan pembatalan pem
   assert.equal(count, 1, "dibatalkan pemanggil (timeout SDK): tidak diulang");
 });
 
+test("resilientFetch: tulis yang macet dibatalkan setelah batas tulis, tanpa diulang", async () => {
+  let count = 0;
+  const hanging: typeof fetch = (_input, init) => {
+    count += 1;
+    return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+  };
+  // supabase-js tidak punya batas waktu sendiri; tanpa batas ini POST menggantung.
+  const client = resilientFetchShared(hanging, 1000, createBreaker(), 20_000, 20);
+  await assert.rejects(client("https://x.test/rpc/f", { method: "POST" }), /aborted/);
+  assert.equal(count, 1, "tulis tidak pernah diulang");
+});
+
 /* ------------------------------------------- harga manual admin (15 Nov 2026) */
 
 import { parseRupiahInput } from "@/lib/admin/rupiah-input";

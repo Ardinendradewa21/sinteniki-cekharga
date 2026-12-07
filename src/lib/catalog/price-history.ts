@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { getPublicClient } from "@/lib/backend/supabase";
 import { buildPriceHistory, HISTORY_WINDOW_DAYS, type PriceHistory } from "@/lib/catalog/price-history-rules";
 
 /**
@@ -22,7 +22,7 @@ type Raw = {
 };
 
 async function fetchRaw(variantId: string): Promise<Raw> {
-  const db = getInsforgePublicClient().database;
+  const db = getPublicClient();
   const offerRows = await db
     .from("offers")
     .select("id, marketplace, seller_name")

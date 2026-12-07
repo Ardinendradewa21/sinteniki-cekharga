@@ -5,9 +5,17 @@
 //   gagal      -> melanggar aturan PRD / keamanan; exit code 1
 //   peringatan -> celah data yang perlu ditindaklanjuti, tidak menggagalkan
 //
-// Jalankan: pnpm qa:sql   (butuh proyek InsForge yang ter-link, .insforge/)
-// Hanya SELECT; skrip ini tidak pernah menulis ke database.
-import { execSync } from "node:child_process";
+// Jalankan: pnpm qa:sql   (butuh SUPABASE_DB_URL di .env.local dan psql; path
+// psql bisa diatur lewat env PSQL, mis. C:/laragon/bin/postgresql/postgresql/bin/psql.exe)
+// Hanya SELECT, dalam transaksi read-only; skrip ini tidak pernah menulis ke database.
+import { spawnSync } from "node:child_process";
+
+const DB_URL = process.env.SUPABASE_DB_URL;
+const PSQL = process.env.PSQL || "psql";
+if (!DB_URL) {
+  console.error("SUPABASE_DB_URL kosong. Jalankan: node --env-file=.env.local scripts/qa/sql-checks.mjs");
+  process.exit(2);
+}
 
 const checks = [
   {
@@ -103,15 +111,21 @@ const checks = [
 ];
 
 function query(sql) {
-  const oneLine = sql.replace(/\s+/g, " ").trim();
-  if (oneLine.includes('"')) throw new Error("SQL pemeriksaan tidak boleh memuat tanda kutip ganda");
-  // Satu string perintah dengan SQL berkutip ganda: aman untuk > < | di cmd.exe
-  // maupun sh, dan tidak dipecah menjadi banyak argumen.
-  const out = execSync(`npx -y @insforge/cli db query "${oneLine}" --json`, {
+  // SQL dikirim lewat stdin (bukan argumen shell), dibungkus json_agg supaya
+  // hasilnya satu baris JSON, di dalam transaksi read-only.
+  const wrapped =
+    "begin read only;\n" +
+    `select coalesce(json_agg(t), '[]'::json) from (${sql.trim().replace(/;$/, "")}) t;\n` +
+    "rollback;\n";
+  const result = spawnSync(PSQL, [DB_URL, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], {
+    input: wrapped,
     encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, PGCONNECT_TIMEOUT: "20" },
   });
-  return JSON.parse(out.slice(out.indexOf("{"))).rows ?? [];
+  if (result.status !== 0) throw Object.assign(new Error("psql gagal"), { stderr: result.stderr || result.error });
+  // json_agg bisa memecah larik ke beberapa baris; -q membuat stdout hanya berisi JSON itu.
+  const out = result.stdout.trim();
+  return out ? JSON.parse(out.slice(out.indexOf("["))) : [];
 }
 
 let failed = 0;

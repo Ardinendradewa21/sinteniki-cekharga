@@ -1,5 +1,5 @@
 // Uji integrasi sistem impor terhadap database NYATA (docs/qa/TEST-PLAN.md §5.3).
-// Jalankan: pnpm test:integration   (butuh .env.local berisi INSFORGE_URL dan INSFORGE_API_KEY)
+// Jalankan: pnpm test:integration   (butuh .env.local berisi SUPABASE_URL dan SUPABASE_SECRET_KEY)
 //
 // Semua data uji memakai merek penanda "QAUji" / label "QA-UJI" dan dihapus
 // sebelum dan sesudah tes, termasuk objek storage. Jangan jalankan paralel
@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import {
   createBatch,
   getBatch,
@@ -21,8 +21,8 @@ import { PRODUCT_IMAGE_BUCKET } from "@/lib/import/product-images";
 import { executeUndo, planUndo } from "@/lib/import/undo";
 
 const actor = { userId: "", email: "qa-integrasi@cekharga.local", role: "admin" as const };
-const client = getInsforgeAdminClient();
-const db = client.database;
+const client = getAdminClient();
+const db = client;
 const bucket = client.storage.from(PRODUCT_IMAGE_BUCKET);
 const batches: string[] = [];
 const storageKeys: string[] = [];
@@ -43,7 +43,8 @@ async function cleanup() {
   // design 8); data uji dibersihkan lewat RPC khusus merek QAUji.
   const purged = await db.rpc("qa_purge_test_data");
   if (purged.error) throw new Error(`Data uji gagal dibersihkan: ${purged.error.message}`);
-  for (const key of storageKeys.splice(0)) await bucket.remove(key);
+  const keys = storageKeys.splice(0);
+  if (keys.length > 0) await bucket.remove(keys);
   await db.from("photo_jobs").delete().like("image_url", "https://qa-uji.invalid/%");
   await db.from("photo_jobs").delete().like("image_url", "https://down-id.img.susercontent.com/file/qa-uji-%");
   const labelled = ((await db.from("import_batches").select("id").like("source_label", "QA-UJI%")).data ?? []) as { id: string }[];
@@ -163,8 +164,9 @@ test("INT-03 undo menghapus foto buatan batch di produk draft, melindungi produk
   await new Promise((resolve) => setTimeout(resolve, 1100));
 
   const addPhoto = async (productId: string, label: string) => {
-    const key = `qa-uji/${productId}/${label}.txt`;
-    assert.ok(!(await bucket.upload(key, new Blob([label], { type: "text/plain" }))).error);
+    // Bucket hanya menerima image/webp; isi berkas uji tidak dibaca.
+    const key = `qa-uji/${productId}/${label}.webp`;
+    assert.ok(!(await bucket.upload(key, new Blob([label]), { contentType: "image/webp" })).error);
     storageKeys.push(key);
     const inserted = await db.from("product_assets").insert([{
       product_id: productId, kind: "photo", src: `https://qa-uji.invalid/${label}.jpg`, alt: label, source: "QA",
@@ -736,8 +738,8 @@ test("INT-12 galeri foto: batas per warna, sampul dan urutan ke antrean, undo me
   assert.deepEqual((await getBatch(again.id))!.counts, { create: 0, update: 0, unchanged: 7, skip: 1 });
 
   // Satu foto sudah tersimpan oleh worker; undo batch galeri menghapusnya walau produknya terbit.
-  const key = `qa-uji/${product.id}/galeri.txt`;
-  assert.ok(!(await bucket.upload(key, new Blob(["galeri"], { type: "text/plain" }))).error);
+  const key = `qa-uji/${product.id}/galeri.webp`;
+  assert.ok(!(await bucket.upload(key, new Blob(["galeri"]), { contentType: "image/webp" })).error);
   storageKeys.push(key);
   assert.ok(!(await db.from("product_assets").insert([{
     product_id: product.id, kind: "photo", src: url("hijau-1"), alt: "galeri", source: "QA", retrieved_at: new Date().toISOString(),

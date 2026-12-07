@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { groupPhotosByColor, type ManagedPhoto } from "@/lib/import/photo-rules";
 
 /**
@@ -21,7 +21,7 @@ export async function listProductPhotos(productId: string): Promise<{
   groups: { color: string | null; photos: AdminPhoto[] }[];
   colorChoices: string[];
 } | null> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const [photos, product] = await Promise.all([
     db
       .from("product_assets")

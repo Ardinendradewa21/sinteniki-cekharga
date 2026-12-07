@@ -3,6 +3,7 @@
   "entry": [
     "scripts/*.{ts,mjs}",
     "scripts/qa/*.mjs",
+    "scripts/ops/*.ts",
     "scripts/tests/**/*.test.ts",
     "e2e/**/*.ts"
   ],

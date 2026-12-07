@@ -3,7 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 
 import type { AdminSession } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
 import { recordAudit } from "@/lib/admin/audit";
 import type { CsvRow } from "@/lib/import/csv-parser";
@@ -184,7 +184,7 @@ type OfferPreparation = {
 async function createProposedVariants(items: PreparedItem[], context: OfferContext): Promise<string | null> {
   const proposals = [...new Map(items.flatMap((item) => (item.newVariant ? [[item.variantId, item.newVariant] as const] : []))).values()];
   if (proposals.length === 0) return null;
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const { error } = await db.from("variants").upsert(
     proposals.map((proposal) => ({ product_id: proposal.productId, ram_gb: proposal.ramGb, storage_gb: proposal.storageGb, region: null })),
     { onConflict: "product_id,ram_gb,storage_gb,region", ignoreDuplicates: true }
@@ -419,7 +419,7 @@ export async function runOfferImport({
   /** true = satu potongan penerapan bertahap; audit dan revalidasi oleh worker. */
   quiet?: boolean;
 }): Promise<OfferImportReport & { rowResults: RowResult[] }> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const uploadedAt = new Date();
   const context = providedContext ?? (await loadOfferContext());
   if (!context) {

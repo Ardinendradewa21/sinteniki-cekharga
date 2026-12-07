@@ -37,7 +37,8 @@ test("TC-A11Y-03 fokus keyboard terlihat pada tautan pertama @regression", async
 
 test("TC-A11Y-04 kolom budget Tanya AI punya indikator fokus terlihat (UX-01) @regression", async ({ page }) => {
   await page.goto("/assistant?tanya=form");
-  const input = page.getByRole("spinbutton", { name: "Budget dalam Rupiah" });
+  // RupiahInput berupa type="text" inputMode="numeric" sejak 2 Des 2026 (role textbox).
+  const input = page.getByRole("textbox", { name: "Budget dalam Rupiah" });
   await input.focus();
   // Kolom tanpa bingkai: indikatornya ada di kotak composer yang membungkusnya.
   // Ring composer memakai transisi 150ms; di build produksi pembacaan pertama

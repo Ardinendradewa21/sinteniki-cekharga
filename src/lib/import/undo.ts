@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/admin/audit";
 import type { AdminSession } from "@/lib/auth/dal";
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import { chunk } from "@/lib/import/batch";
 import { activePhotoJobs, cancelBatchPhotoJobs } from "@/lib/import/photo-jobs";
@@ -74,7 +74,7 @@ type BatchRow = {
 };
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 async function loadBatch(id: string): Promise<BatchRow | null> {
@@ -187,21 +187,20 @@ async function selectRemovable(batchId: string, appliedAt: string) {
  * Mengembalikan jumlah objek yang terhapus atau memang sudah tidak ada.
  */
 async function removeObjects(
-  bucket: ReturnType<ReturnType<typeof getInsforgeAdminClient>["storage"]["from"]>,
+  bucket: ReturnType<ReturnType<typeof getAdminClient>["storage"]["from"]>,
   keys: readonly (string | null)[]
 ): Promise<number> {
   const present = keys.filter((key): key is string => Boolean(key));
   let removedCount = 0;
   for (const group of chunk(present, 80)) {
+    // Supabase menghapus per kelompok: tanpa error berarti setiap objek sudah
+    // terhapus atau memang tidak ada (data hanya memuat yang benar-benar dihapus).
     const removed = await bucket.remove(group);
-    if (removed.error || !removed.data || !("results" in removed.data)) {
+    if (removed.error) {
       console.error("[undo] objek foto gagal dihapus:", group.length, removed.error);
       continue;
     }
-    for (const entry of removed.data.results) {
-      if (entry.status === "failed") console.error("[undo] objek foto gagal dihapus:", entry.key, entry.message);
-      else removedCount += 1;
-    }
+    removedCount += group.length;
   }
   return removedCount;
 }
@@ -341,7 +340,7 @@ async function undoOne(batch: BatchRow, admin: AdminSession): Promise<UndoResult
     // Foto produk yang dihapus lunak ikut dihapus (foto bukan riwayat harga):
     // baris dulu, objek storage sesudahnya. Bila objek gagal dihapus, yang
     // tersisa hanya file yatim, bukan referensi ke file yang hilang.
-    const bucket = getInsforgeAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
+    const bucket = getAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
     for (const group of chunk([...deletedIds], 80)) {
       const removedAssets = await db()
         .from("product_assets")
@@ -359,7 +358,7 @@ async function undoOne(batch: BatchRow, admin: AdminSession): Promise<UndoResult
   // 4. Foto buatan batch pada produk draft yang tetap ada (mis. galeri dari
   //    listing toko pada produk lama). Produk terbit tidak disentuh.
   const photos = await batchPhotos(batch.id, deletedIds, batch.kind === "photos");
-  const photoBucket = getInsforgeAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
+  const photoBucket = getAdminClient().storage.from(PRODUCT_IMAGE_BUCKET);
   for (const group of chunk(photos.removable, 80)) {
     const deleted = await db()
       .from("product_assets")

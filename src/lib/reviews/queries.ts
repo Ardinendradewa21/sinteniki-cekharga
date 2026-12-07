@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 
 /**
@@ -11,7 +11,7 @@ import { selectWhereIn } from "@/lib/backend/paged-read";
 export const CANDIDATES_PER_PAGE = 30;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 type ReviewChannel = {

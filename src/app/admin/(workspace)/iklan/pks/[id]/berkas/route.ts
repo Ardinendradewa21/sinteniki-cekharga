@@ -4,7 +4,7 @@ import { recordAudit } from "@/lib/admin/audit";
 import { getContract } from "@/lib/ads/admin-queries";
 import { CONTRACT_BUCKET } from "@/lib/ads/admin-storage";
 import { getStaffOrNull } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 
 /**
  * Membuka berkas PKS dari bucket privat lewat signed URL berumur 5 menit.
@@ -18,7 +18,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/admin/iklan/pks
   const contract = await getContract(id).catch(() => null);
   if (!contract?.signed_file_key) return new Response("Berkas tidak ditemukan.", { status: 404 });
 
-  const { data, error } = await getInsforgeAdminClient()
+  const { data, error } = await getAdminClient()
     .storage.from(CONTRACT_BUCKET)
     .createSignedUrl(contract.signed_file_key, 300);
   if (error || !data?.signedUrl) return new Response("Berkas gagal dibuka.", { status: 502 });

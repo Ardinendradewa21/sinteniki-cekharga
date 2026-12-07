@@ -1,6 +1,6 @@
 import "server-only";
 
-import { hasInsforgeCredentials } from "@/lib/backend/insforge";
+import { hasBackendCredentials } from "@/lib/backend/supabase";
 
 /**
  * Pemeriksaan kesehatan backend (PRD §13: "health check aman").
@@ -14,11 +14,12 @@ import { hasInsforgeCredentials } from "@/lib/backend/insforge";
  *   nama tabel, kunci, atau pesan error mentah. Detail semacam itu memudahkan
  *   penyerang memetakan sistem, dan tidak berguna bagi pengunjung situs.
  *
- * Dua probe yang dipakai, dan keduanya memang perlu:
- * - `/api/health` membuktikan layanannya hidup, tanpa autentikasi.
- * - `/api/database/tables` membuktikan kredensial kita benar-benar berlaku dan
- *   jalur databasenya terbuka. Layanan bisa saja hidup sementara kunci sudah
- *   dirotasi; probe pertama saja tidak akan menangkap itu.
+ * Dua probe Supabase yang dipakai, dan keduanya memang perlu:
+ * - `/auth/v1/health` membuktikan gateway dan layanan proyek hidup (proyek
+ *   gratis yang dijeda juga gagal di sini).
+ * - `HEAD /rest/v1/<tabel>?limit=0` per tabel katalog, dengan secret key,
+ *   membuktikan kunci kita masih berlaku dan tabelnya ada. Layanan bisa saja
+ *   hidup sementara kunci sudah dirotasi; probe pertama saja tidak menangkap itu.
  */
 
 /** Tabel yang harus ada sebelum mode live bisa menyajikan katalog (dibuat di BE-1). */
@@ -57,19 +58,23 @@ function safeReason(error: unknown): string {
 }
 
 export async function checkBackendHealth(): Promise<BackendHealth> {
-  if (!hasInsforgeCredentials()) {
+  if (!hasBackendCredentials()) {
     return { status: "not-configured" };
   }
 
-  const baseUrl = process.env.INSFORGE_URL!;
-  const apiKey = process.env.INSFORGE_API_KEY!;
-
-  try {
-    const serviceResponse = await fetch(`${baseUrl}/api/health`, {
+  const baseUrl = process.env.SUPABASE_URL!;
+  // Secret key dikirim di header `apikey` (bukan JWT, jadi bukan Bearer).
+  const probe = (path: string, method: "GET" | "HEAD") =>
+    fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { apikey: process.env.SUPABASE_SECRET_KEY! },
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       // Health check harus selalu menggambarkan keadaan sekarang.
       cache: "no-store",
     });
+
+  try {
+    const serviceResponse = await probe("/auth/v1/health", "GET");
 
     if (!serviceResponse.ok) {
       return {
@@ -78,34 +83,30 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
       };
     }
 
-    const tablesResponse = await fetch(`${baseUrl}/api/database/tables`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      cache: "no-store",
-    });
+    const tableResponses = await Promise.all(
+      REQUIRED_CATALOG_TABLES.map(async (table) => ({
+        table,
+        status: (await probe(`/rest/v1/${table}?select=*&limit=0`, "HEAD")).status,
+      }))
+    );
 
-    if (tablesResponse.status === 401 || tablesResponse.status === 403) {
+    if (tableResponses.some((r) => r.status === 401 || r.status === 403)) {
       return {
         status: "unreachable",
-        reason: "Kredensial ditolak backend. Periksa INSFORGE_API_KEY.",
+        reason: "Kredensial ditolak backend. Periksa SUPABASE_SECRET_KEY.",
       };
     }
 
-    if (!tablesResponse.ok) {
+    // 404 = tabel belum ada (PGRST205); status lain di luar 2xx = database bermasalah.
+    const failed = tableResponses.find((r) => r.status !== 404 && (r.status < 200 || r.status > 299));
+    if (failed) {
       return {
         status: "unreachable",
-        reason: `Database menjawab dengan status ${tablesResponse.status}`,
+        reason: `Database menjawab dengan status ${failed.status}`,
       };
     }
 
-    const tables: unknown = await tablesResponse.json();
-    const tableNames = new Set(
-      Array.isArray(tables) ? tables.filter((t): t is string => typeof t === "string") : []
-    );
-
-    const missingTables = REQUIRED_CATALOG_TABLES.filter(
-      (table) => !tableNames.has(table)
-    );
+    const missingTables = tableResponses.filter((r) => r.status === 404).map((r) => r.table);
 
     return {
       status: "reachable",

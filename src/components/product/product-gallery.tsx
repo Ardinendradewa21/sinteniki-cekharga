@@ -73,7 +73,7 @@ export function ProductGallery({
               className="object-contain"
             />
           ) : (
-            <DevicePlaceholder size="lg" />
+            <DevicePlaceholder size="lg" preload />
           )}
         </div>
         {photo ? <PhotoSource source={photo.source} /> : null}

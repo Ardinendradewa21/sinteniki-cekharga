@@ -3,7 +3,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 
 import { AI_LIMITS } from "@/lib/assistant/ai/client";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 
 /**
  * Kuota harian asisten AI (aturan system design 1, PB-21).
@@ -14,7 +14,7 @@ import { getInsforgeAdminClient } from "@/lib/backend/insforge";
  * terbatas walau aplikasi berjalan di banyak instance.
  *
  * IP tidak pernah disimpan: yang dikirim ke database hanya HMAC-nya, dengan
- * rahasia `AI_QUOTA_SECRET` (cadangan: `INSFORGE_API_KEY`, pola yang sama
+ * rahasia `AI_QUOTA_SECRET` (cadangan: `SUPABASE_SECRET_KEY`, pola yang sama
  * dengan dedupe event iklan).
  *
  * Bila database kuota tidak bisa dihubungi, permintaan DITOLAK (gagal
@@ -42,17 +42,17 @@ export function quotaMessage(reason: Exclude<QuotaDecision, { allowed: true }>["
 }
 
 export function quotaSecret(): string | null {
-  return process.env.AI_QUOTA_SECRET?.trim() || process.env.INSFORGE_API_KEY?.trim() || null;
+  return process.env.AI_QUOTA_SECRET?.trim() || process.env.SUPABASE_SECRET_KEY?.trim() || null;
 }
 
 export async function consumeDailyQuota(ip: string): Promise<QuotaDecision> {
   const secret = quotaSecret();
   if (!secret) {
-    console.error("[ai-kuota] AI_QUOTA_SECRET dan INSFORGE_API_KEY kosong; kuota tidak bisa dihitung.");
+    console.error("[ai-kuota] AI_QUOTA_SECRET dan SUPABASE_SECRET_KEY kosong; kuota tidak bisa dihitung.");
     return { allowed: false, reason: "unavailable" };
   }
 
-  const { data, error } = await getInsforgeAdminClient().database.rpc("ai_consume_quota", {
+  const { data, error } = await getAdminClient().rpc("ai_consume_quota", {
     p_subject: quotaSubject(ip, secret),
     p_subject_limit: AI_LIMITS.dailyPerClient,
     p_global_limit: AI_LIMITS.dailyGlobal,
@@ -76,7 +76,7 @@ export async function consumeDailyQuota(ip: string): Promise<QuotaDecision> {
 export async function consumeStaffQuota(feature: string, userId: string, limit: number): Promise<QuotaDecision> {
   const secret = quotaSecret();
   if (!secret) return { allowed: false, reason: "unavailable" };
-  const { data, error } = await getInsforgeAdminClient().database.rpc("ai_consume_quota", {
+  const { data, error } = await getAdminClient().rpc("ai_consume_quota", {
     p_subject: quotaSubject(`${feature}:${userId}`, secret),
     p_subject_limit: limit,
     p_global_limit: AI_LIMITS.dailyGlobal,
@@ -92,7 +92,7 @@ export async function consumeStaffQuota(feature: string, userId: string, limit: 
 
 /** Retensi hitungan harian; dipanggil cron harian. */
 export async function purgeAiUsage(keepDays = 30): Promise<number> {
-  const { data, error } = await getInsforgeAdminClient().database.rpc("ai_purge_usage", { p_keep_days: keepDays });
+  const { data, error } = await getAdminClient().rpc("ai_purge_usage", { p_keep_days: keepDays });
   if (error) throw new Error("Hitungan kuota AI lama gagal dihapus.");
   return Number(data ?? 0);
 }

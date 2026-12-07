@@ -118,8 +118,8 @@ export function getAiClient(): OpenAI {
 
   if (!parsed.success) {
     throw new Error(
-      "OPENROUTER_API_KEY belum ada di environment. Jalankan " +
-        "`npx @insforge/cli ai setup` untuk menariknya ke .env.local."
+      "OPENROUTER_API_KEY belum ada di environment. Buat kunci di " +
+        "openrouter.ai/settings/keys lalu isi di .env.local (dan env Vercel)."
     );
   }
 

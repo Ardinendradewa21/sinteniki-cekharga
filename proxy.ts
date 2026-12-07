@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@insforge/sdk/ssr/middleware";
+import { createServerClient } from "@supabase/ssr";
+
+import { authCookieOptions, readAuthEnv } from "@/lib/auth/auth-config";
 
 /**
  * Proxy (Next.js 16 mengganti nama Middleware menjadi Proxy).
  *
- * Perannya SATU saja: menyegarkan cookie sesi supaya Server Component melihat
- * token yang masih berlaku saat merender.
+ * Perannya SATU saja: menyegarkan cookie sesi Supabase supaya Server Component
+ * melihat token yang masih berlaku saat merender (Server Component tidak boleh
+ * menulis cookie sendiri).
  *
  * Yang sengaja TIDAK dilakukan di sini adalah otorisasi. Dokumentasi Next.js 16
  * menyatakan Proxy bukan tempat untuk manajemen sesi maupun otorisasi penuh,
@@ -15,12 +18,37 @@ import { updateSession } from "@insforge/sdk/ssr/middleware";
  * src/lib/auth/dal.ts, yang dipanggil setiap halaman dan aksi admin.
  */
 export async function proxy(request: NextRequest) {
-  const response = NextResponse.next({ request });
+  let response = NextResponse.next({ request });
 
-  await updateSession({
-    requestCookies: request.cookies,
-    responseCookies: response.cookies,
+  let env: { url: string; key: string };
+  try {
+    env = readAuthEnv();
+  } catch {
+    // Mode demo tanpa kredensial: tidak ada sesi untuk disegarkan.
+    return response;
+  }
+
+  const supabase = createServerClient(env.url, env.key, {
+    auth: { detectSessionInUrl: false },
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(toSet, headers) {
+        // Pola @supabase/ssr: tulis ke request (untuk render ini) dan response.
+        for (const { name, value } of toSet) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of toSet) {
+          response.cookies.set(name, value, authCookieOptions(options));
+        }
+        // Header anti-cache dari @supabase/ssr supaya respons bersesi tidak disimpan CDN.
+        for (const [key, value] of Object.entries(headers ?? {})) response.headers.set(key, value);
+      },
+    },
   });
+
+  // Memicu penyegaran token bila kedaluwarsa. getClaims() memverifikasi JWT
+  // secara lokal (kunci publik proyek), jadi tidak ada panggilan ke Auth di
+  // setiap navigasi. Hasilnya tidak dipakai untuk otorisasi (lihat requireAdmin()).
+  await supabase.auth.getClaims();
 
   return response;
 }
@@ -28,5 +56,5 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Hanya jalur admin yang butuh penyegaran sesi. Halaman publik tidak punya
   // sesi sama sekali, jadi menjalankan proxy di sana hanya menambah beban.
-  matcher: ["/admin/:path*", "/api/auth/:path*"],
+  matcher: ["/admin/:path*"],
 };

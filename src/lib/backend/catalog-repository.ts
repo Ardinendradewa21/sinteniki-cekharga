@@ -2,7 +2,7 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
-import { getInsforgePublicClient } from "@/lib/backend/insforge";
+import { getPublicClient } from "@/lib/backend/supabase";
 import { describeError } from "@/lib/backend/paged-read";
 import {
   mapAssets,
@@ -85,11 +85,11 @@ async function fetchAllRows({
   order,
   filters = [],
 }: TableQuery): Promise<Row[]> {
-  const client = getInsforgePublicClient();
+  const client = getPublicClient();
   const rows: Row[] = [];
 
   for (let from = 0; ; from += PAGE_SIZE) {
-    let query = client.database.from(table).select(columns);
+    let query = client.from(table).select(columns);
     for (const filter of filters) query = query.eq(filter.column, filter.value);
     for (const { column, ascending } of order) {
       query = query.order(column, { ascending });

@@ -3,8 +3,9 @@ import { expect, test } from "@playwright/test";
 // FR-07: "pengguna biasa tidak dapat membaca/mengubah data admin melalui API;
 // draft tidak tampil ke publik". Plus gerbang endpoint terjadwal.
 
-const backend = process.env.INSFORGE_URL;
-const anonKey = process.env.INSFORGE_ANON_KEY;
+// Supabase sejak 5 Des 2026: publishable key = peran anon di Data API (/rest/v1).
+const backend = process.env.SUPABASE_URL;
+const anonKey = process.env.SUPABASE_PUBLISHABLE_KEY;
 
 test.describe("Gerbang admin dan login", () => {
   test("TC-SEC-01 halaman admin tanpa sesi dialihkan ke login @smoke", async ({ page }) => {
@@ -50,33 +51,41 @@ test.describe("Endpoint terjadwal", () => {
 });
 
 test.describe("API database dengan anon key (RLS)", () => {
-  test.skip(!backend || !anonKey, "INSFORGE_URL / INSFORGE_ANON_KEY tidak tersedia");
+  test.skip(!backend || !anonKey, "SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY tidak tersedia");
 
   const read = async (request: import("@playwright/test").APIRequestContext, table: string, query = "") => {
-    const response = await request.get(`${backend}/api/database/records/${table}?select=*&limit=5${query}`, {
-      headers: { Authorization: `Bearer ${anonKey}` },
+    const response = await request.get(`${backend}/rest/v1/${table}?select=*&limit=5${query}`, {
+      headers: { apikey: anonKey! },
     });
+    // Backend mati (5xx) tidak boleh terbaca sebagai "tertutup": tes harus gagal.
+    expect(response.status(), `${table}: backend harus menjawab`).toBeLessThan(500);
     const body = response.ok() ? await response.json() : [];
     return { status: response.status(), rows: Array.isArray(body) ? body : [] };
   };
 
   for (const table of ["admin_users", "admin_audit", "import_batches", "import_items", "photo_jobs", "scrape_sessions", "ad_events", "invoices", "price_refresh_runs", "compare_pairs"]) {
     test(`TC-SEC-05 anon tidak bisa membaca ${table} @regression`, async ({ request }) => {
-      const { rows } = await read(request, table);
+      const { status, rows } = await read(request, table);
+      // Tabel tertutup menolak dengan 401 (tanpa GRANT), bukan sekadar kosong.
+      expect(status).toBe(401);
       expect(rows).toHaveLength(0);
     });
   }
 
   test("TC-SEC-06 produk draft tidak terbaca anon @smoke", async ({ request }) => {
+    // Kontrol: jalur anon memang membaca produk terbit, jadi hasil kosong di bawah bermakna.
+    const published = await read(request, "products", "&status=eq.published");
+    expect(published.rows.length).toBeGreaterThan(0);
     const { rows } = await read(request, "products", "&status=eq.draft");
     expect(rows).toHaveLength(0);
   });
 
   test("TC-SEC-07 anon tidak bisa menulis produk @regression", async ({ request }) => {
-    const response = await request.post(`${backend}/api/database/records/products`, {
-      headers: { Authorization: `Bearer ${anonKey}`, "Content-Type": "application/json" },
-      data: [{ slug: `qa-anon-${Date.now()}`, brand: "QA", model: "Anon", status: "published" }],
+    const response = await request.post(`${backend}/rest/v1/products`, {
+      headers: { apikey: anonKey!, "Content-Type": "application/json" },
+      data: [{ slug: `qa-anon-${Date.now()}`, brand: "QA", model: "Anon", specs_source: "QA", specs_retrieved_at: new Date().toISOString(), status: "published" }],
     });
-    expect(response.ok()).toBe(false);
+    // Ditolak karena hak akses, bukan karena isian salah.
+    expect([401, 403]).toContain(response.status());
   });
 });

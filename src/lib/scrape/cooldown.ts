@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { BLOCK_COOLDOWN_HOURS, cooldownMessage, cooldownUntil } from "@/lib/scrape/cooldown-rules";
 
 /**
@@ -23,8 +23,8 @@ async function lastBlockedAt(host: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.lastBlockedAt;
 
   const since = new Date(Date.now() - BLOCK_COOLDOWN_HOURS * 3_600_000).toISOString();
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("scrape_jobs")
+  const { data, error } = await getAdminClient()
+    .from("scrape_jobs")
     .select("finished_at")
     .eq("status", "blocked")
     .gte("finished_at", since)

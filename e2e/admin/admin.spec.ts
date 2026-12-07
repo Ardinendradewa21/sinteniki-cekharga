@@ -104,11 +104,11 @@ test.describe("Pusat Impor", () => {
   // Batch uji (berkas "qa-e2e-*") dihapus setelah suite, bukan hanya dibatalkan,
   // supaya riwayat impor produksi tidak menumpuk batch uji (PB-24).
   test.afterAll(async ({ request }) => {
-    const backendUrl = process.env.INSFORGE_URL;
-    const key = process.env.INSFORGE_API_KEY;
+    const backendUrl = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SECRET_KEY;
     if (!backendUrl || !key) return;
-    await request.delete(`${backendUrl}/api/database/records/import_batches?source_label=like.qa-e2e*`, {
-      headers: { Authorization: `Bearer ${key}` },
+    await request.delete(`${backendUrl}/rest/v1/import_batches?source_label=like.qa-e2e*`, {
+      headers: { apikey: key },
     });
   });
 
@@ -329,18 +329,21 @@ test.describe("Pusat Impor", () => {
 
 // ---------------------------------------------------------------- peran staf
 
-const backend = process.env.INSFORGE_URL;
-const apiKey = process.env.INSFORGE_API_KEY;
+// Supabase sejak 5 Des 2026. Secret key bukan JWT: dikirim di header `apikey`.
+const backend = process.env.SUPABASE_URL;
+const apiKey = process.env.SUPABASE_SECRET_KEY;
 
 async function createStaff(request: APIRequestContext, role: string) {
   const email = `qa-${role}-${Date.now()}@example.com`;
   const password = `${randomBytes(18).toString("base64url")}A1!`;
-  const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
-  const created = await request.post(`${backend}/api/auth/users`, { headers, data: { email, password, autoConfirm: true } });
+  const headers = { apikey: apiKey!, "Content-Type": "application/json" };
+  const created = await request.post(`${backend}/auth/v1/admin/users`, {
+    headers,
+    data: { email, password, email_confirm: true },
+  });
   expect(created.ok(), await created.text()).toBe(true);
-  const listed = await (await request.get(`${backend}/api/auth/users?search=${encodeURIComponent(email)}`, { headers })).json();
-  const userId: string = (listed.data ?? listed.users ?? listed).find((user: { email: string }) => user.email === email).id;
-  const granted = await request.post(`${backend}/api/database/records/admin_users`, {
+  const userId: string = (await created.json()).id;
+  const granted = await request.post(`${backend}/rest/v1/admin_users`, {
     headers,
     data: [{ user_id: userId, email, role, note: "QA Playwright sementara" }],
   });
@@ -349,13 +352,13 @@ async function createStaff(request: APIRequestContext, role: string) {
 }
 
 async function deleteStaff(request: APIRequestContext, userId: string) {
-  const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
-  await request.delete(`${backend}/api/database/records/admin_users?user_id=eq.${userId}`, { headers });
-  await request.delete(`${backend}/api/auth/users`, { headers, data: { userIds: [userId] } });
+  const headers = { apikey: apiKey! };
+  await request.delete(`${backend}/rest/v1/admin_users?user_id=eq.${userId}`, { headers });
+  await request.delete(`${backend}/auth/v1/admin/users/${userId}`, { headers });
 }
 
 test.describe("Peran staf non-admin", () => {
-  test.skip(!backend || !apiKey, "INSFORGE_URL / INSFORGE_API_KEY tidak tersedia");
+  test.skip(!backend || !apiKey, "SUPABASE_URL / SUPABASE_SECRET_KEY tidak tersedia");
   test.use({ storageState: { cookies: [], origins: [] } });
 
   let staff: { email: string; password: string; userId: string } | null = null;

@@ -7,7 +7,7 @@ import { Container } from "@/components/layout/container";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/lib/admin/actions";
 import { requireStaff } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { publishFromCandidateAction, rejectCandidateAction } from "@/lib/reviews/actions";
 import { draftForCandidateAction, type DraftRequest } from "@/lib/reviews/ai-draft-actions";
 import { VIDEO_DRAFT_ENABLED } from "@/lib/reviews/ai-draft";
@@ -36,8 +36,8 @@ export default async function CandidatePage(props: PageProps<"/admin/ulasan/[id]
   const candidate = await getCandidate(id);
   if (!candidate) notFound();
 
-  const { data } = await getInsforgeAdminClient()
-    .database.from("variants")
+  const { data } = await getAdminClient()
+    .from("variants")
     .select("id, ram_gb, storage_gb")
     .eq("product_id", candidate.product.id)
     .order("ram_gb")

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { ScrapeCooldownError } from "@/lib/scrape/cooldown";
 import { mapRow } from "@/lib/import/gsmarena";
 import { implausibleVariant } from "@/lib/import/variant-rules";
@@ -156,8 +156,8 @@ export async function resolveLineupItem(
 
     let catalog: { status: "new" | "draft" | "published"; slug: string | null } = { status: "new", slug: null };
     if (candidate) {
-      const { data } = await getInsforgeAdminClient()
-        .database.from("products")
+      const { data } = await getAdminClient()
+        .from("products")
         .select("slug, status")
         .eq("source_key", candidate.sourceKey)
         .is("deleted_at", null)
@@ -246,8 +246,8 @@ async function officialOnlyResult(lineup: LineupItem, issues: PreviewIssue[]): P
   const outcome = mapRow(row);
   if (!outcome.ok) return missing;
   const candidate = outcome.candidate;
-  const { data } = await getInsforgeAdminClient()
-    .database.from("products")
+  const { data } = await getAdminClient()
+    .from("products")
     .select("slug, status")
     .eq("source_key", candidate.sourceKey)
     .is("deleted_at", null)

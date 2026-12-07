@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 
 /**
  * Pembacaan admin yang tidak pernah terpotong diam-diam.
@@ -112,7 +112,7 @@ export async function selectWhereIn(
   } = {}
 ): Promise<Row[]> {
   const softColumn = options.includeDeleted ? undefined : SOFT_DELETE_COLUMN[table];
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const order = [
     ...(options.order ?? []),
     ...(options.uniqueKey ?? ["id"]).map((column) => ({ column, ascending: true })),
@@ -150,7 +150,7 @@ export async function selectAll(
   columns: string,
   options: { includeDeleted?: boolean } = {}
 ): Promise<Row[]> {
-  const db = getInsforgeAdminClient().database;
+  const db = getAdminClient();
   const softColumn = options.includeDeleted ? undefined : SOFT_DELETE_COLUMN[table];
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {

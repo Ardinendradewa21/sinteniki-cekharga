@@ -17,9 +17,10 @@ import { withSentryConfig } from "@sentry/nextjs/config";
  */
 const buildCpus = Number(process.env.CEKHARGA_BUILD_CPUS);
 
-const insforgeStorageHostname = (() => {
+// Host storage Supabase (<ref>.supabase.co) untuk foto produk dan materi iklan.
+const storageHostname = (() => {
   try {
-    const url = new URL(process.env.INSFORGE_URL ?? "");
+    const url = new URL(process.env.SUPABASE_URL ?? "");
     return url.protocol === "https:" ? url.hostname : null;
   } catch {
     return null;
@@ -39,7 +40,7 @@ const insforgeStorageHostname = (() => {
     bisa diuji. Pelanggaran tampil di konsol peramban; tegakkan setelah bersih.
 */
 const isDev = process.env.NODE_ENV === "development";
-const storageOrigin = insforgeStorageHostname ? `https://${insforgeStorageHostname}` : "";
+const storageOrigin = storageHostname ? `https://${storageHostname}` : "";
 const ADSENSE = "https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com";
 
 const enforcedCsp = [
@@ -91,25 +92,25 @@ const nextConfig: NextConfig = {
       bernama UUID acak, dan kunci foto produk adalah hash dari URL sumber plus
       versi pipeline (product-images.ts) dengan ?v= dari storage, jadi foto
       yang berbeda selalu berganti URL. Bonusnya: saat
-      storage InsForge gangguan (502, 4 Des 2026) foto yang sudah tersimpan
-      tetap tampil, dan kuota optimasi gambar Vercel lebih hemat.
+      storage backend gangguan (InsForge 502, 4 Des 2026) foto yang sudah
+      tersimpan tetap tampil, dan kuota optimasi gambar Vercel lebih hemat.
     */
     minimumCacheTTL: 2_678_400,
     remotePatterns: [
       // Thumbnail video ulasan (RV-01): sampul dari YouTube sebelum pemutar dimuat.
       { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
-      ...(insforgeStorageHostname
+      ...(storageHostname
         ? [
             {
               protocol: "https" as const,
-              hostname: insforgeStorageHostname,
-              pathname: "/api/storage/buckets/product-images/objects/**",
+              hostname: storageHostname,
+              pathname: "/storage/v1/object/public/product-images/**",
             },
             {
               // Materi iklan mitra (slot iklan situs publik).
               protocol: "https" as const,
-              hostname: insforgeStorageHostname,
-              pathname: "/api/storage/buckets/ad-creatives/objects/**",
+              hostname: storageHostname,
+              pathname: "/storage/v1/object/public/ad-creatives/**",
             },
           ]
         : []),

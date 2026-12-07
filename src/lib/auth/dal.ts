@@ -3,8 +3,8 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
-import { getSessionClient } from "@/lib/auth/insforge-ssr";
+import { getAdminClient } from "@/lib/backend/supabase";
+import { getServerAuthClient } from "@/lib/auth/supabase-ssr";
 
 /**
  * Data Access Layer untuk otorisasi admin (PRD FR-07 dan §10).
@@ -42,8 +42,9 @@ export type AdminSession = Session & { role: StaffRole };
  * backend, bukan sekadar ada. Mengembalikan `null` kalau tidak ada sesi valid.
  */
 export const getSession = cache(async (): Promise<Session | null> => {
-  const client = await getSessionClient();
-  const { data, error } = await client.auth.getCurrentUser();
+  const client = await getServerAuthClient();
+  // getUser() memeriksa token ke server Auth (sesi yang dicabut ikut ditolak).
+  const { data, error } = await client.auth.getUser();
 
   const user = data?.user;
   if (error || !user?.id) return null;
@@ -63,8 +64,8 @@ const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   const session = await getSession();
   if (!session) return null;
 
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("admin_users")
+  const { data, error } = await getAdminClient()
+    .from("admin_users")
     .select("user_id, role")
     .eq("user_id", session.userId)
     .limit(1);

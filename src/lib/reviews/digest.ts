@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AI_LIMITS, getAiClient, getModel, getModelChain } from "@/lib/assistant/ai/client";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import type { CompareResult } from "@/lib/catalog/queries";
 import { digestCacheKey, digestFacts, validateDigest, type DigestProduct, type ReviewDigest } from "@/lib/reviews/digest-rules";
 
@@ -17,8 +17,8 @@ export function digestProducts(result: CompareResult): DigestProduct[] {
 }
 
 export async function readCachedDigest(key: string): Promise<ReviewDigest | null> {
-  const { data, error } = await getInsforgeAdminClient()
-    .database.from("review_digests")
+  const { data, error } = await getAdminClient()
+    .from("review_digests")
     .select("content")
     .eq("cache_key", key)
     .limit(1);
@@ -82,8 +82,8 @@ export async function generateDigest(products: readonly DigestProduct[]): Promis
     console.warn("[rangkuman-ulasan] keluaran model ditolak validator.");
     return null;
   }
-  const { error } = await getInsforgeAdminClient()
-    .database.from("review_digests")
+  const { error } = await getAdminClient()
+    .from("review_digests")
     .upsert([{ cache_key: key, content: digest, model: getModel() }], { onConflict: "cache_key", ignoreDuplicates: true });
   if (error) console.error("[rangkuman-ulasan] cache gagal disimpan:", error);
   return digest;
@@ -92,7 +92,7 @@ export async function generateDigest(products: readonly DigestProduct[]): Promis
 /** Retensi: rangkuman yang kuncinya sudah tidak terpakai dihapus setelah 30 hari. */
 export async function purgeOldDigests(keepDays = 30): Promise<number> {
   const cutoff = new Date(Date.now() - keepDays * 86_400_000).toISOString();
-  const { data, error } = await getInsforgeAdminClient().database.from("review_digests").delete().lt("created_at", cutoff).select("id");
+  const { data, error } = await getAdminClient().from("review_digests").delete().lt("created_at", cutoff).select("id");
   if (error) throw new Error("Rangkuman ulasan lama gagal dihapus.");
   return (data ?? []).length;
 }

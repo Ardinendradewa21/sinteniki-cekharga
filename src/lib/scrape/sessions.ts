@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AdminSession } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import type { LineupItem, PreviewItem, ScrapeBrand } from "@/lib/scrape/types";
 
 /**
@@ -44,7 +44,7 @@ const STALE_COMMIT_MS = 5 * 60_000;
 const SESSION_RETENTION_DAYS = 30;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 /**

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AdminSession } from "@/lib/auth/dal";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { syncChannel } from "@/lib/reviews/sync";
 import { friendlyError, resolveLineupItem } from "@/lib/scrape/resolve";
 import { createSession, getSession, saveResult } from "@/lib/scrape/sessions";
@@ -48,7 +48,7 @@ const MAX_JOB_ATTEMPTS = 3;
 const JOB_RETENTION_DAYS = 30;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 function actorOf(job: ScrapeJob): AdminSession {

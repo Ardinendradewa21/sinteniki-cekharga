@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 
 import { leadInput, text, type AdActionState } from "@/lib/ads/admin-schema";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { getDataSourceMode } from "@/lib/config";
 
 /**
@@ -57,8 +57,8 @@ export async function submitLeadAction(_prev: AdActionState, formData: FormData)
   if (rateLimited(ip)) return { error: "Terlalu banyak kiriman. Coba lagi beberapa menit lagi." };
 
   const lead = parsed.data;
-  const { error } = await getInsforgeAdminClient()
-    .database.from("advertisers")
+  const { error } = await getAdminClient()
+    .from("advertisers")
     .insert([
       {
         company_name: lead.company_name,

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import type { CsvRow } from "@/lib/import/csv-parser";
 import { imageSourceName } from "@/lib/import/image-hosts";
@@ -119,7 +119,7 @@ async function syncColorOptions(
     return list.length > 0 ? [{ id, colors: list, batch_id: batchId }] : [];
   });
   if (rows.length === 0) return;
-  const { error } = await getInsforgeAdminClient().database.rpc("import_set_color_options", { p_rows: rows });
+  const { error } = await getAdminClient().rpc("import_set_color_options", { p_rows: rows });
   if (error) console.error("[impor-galeri] daftar warna produk gagal diselaraskan:", error);
 }
 

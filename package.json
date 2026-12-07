@@ -20,13 +20,14 @@
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:regression": "playwright test --grep \"@smoke|@regression\"",
-    "qa:sql": "node scripts/qa/sql-checks.mjs"
+    "qa:sql": "node --env-file-if-exists=.env.local scripts/qa/sql-checks.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.3.0",
     "@hugeicons/react": "^1.1.10",
-    "@insforge/sdk": "^1.5.2",
     "@sentry/nextjs": "^11.23.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "motion": "^13.2.0",

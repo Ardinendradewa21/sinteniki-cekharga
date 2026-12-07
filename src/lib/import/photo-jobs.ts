@@ -3,7 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 
 import { invalidateCatalogCache } from "@/lib/backend/catalog-repository";
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { chunk, INSERT_CHUNK, mapWithConcurrency } from "@/lib/import/batch";
 import { isImageUsageBasis, type ImageRights } from "@/lib/import/image-rights";
 import {
@@ -67,7 +67,7 @@ const PHOTO_CLAIM_LIMIT = 8;
 const PHOTO_PRODUCT_CONCURRENCY = 4;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 /**

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getInsforgeAdminClient } from "@/lib/backend/insforge";
+import { getAdminClient } from "@/lib/backend/supabase";
 import { selectAll } from "@/lib/backend/paged-read";
 import { chunk } from "@/lib/import/batch";
 import { listUploads, resolveChannelHandle, YoutubeApiError } from "@/lib/reviews/youtube-client";
@@ -27,7 +27,7 @@ const MAX_PAGES = 40;
 const STALE_DAYS = 30;
 
 function db() {
-  return getInsforgeAdminClient().database;
+  return getAdminClient();
 }
 
 type ChannelRow = {
