@@ -73,7 +73,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ## 5. Setelah deploy pertama
 
 1. Ganti `SITE_URL` dengan domain production yang sebenarnya, lalu Redeploy.
-2. Aktifkan worker impor per menit. Paket Hobby Vercel hanya mengizinkan cron harian, jadi jadwal per menit ada di Supabase: job pg_cron `cekharga-import-worker` (migrasi `20261205100000`). Job itu sudah berjalan, tetapi tidak memanggil apa pun sampai dua secret Vault diisi.
+2. Aktifkan worker impor per menit. Paket Hobby Vercel hanya mengizinkan cron harian, jadi jadwal per menit ada di Supabase: job pg_cron `cekharga-import-worker` (migrasi `20261205100000`). Job itu tidak memanggil apa pun sampai dua secret Vault diisi. Untuk proyek produksi keduanya sudah diisi 7 Desember 2026; langkah di bawah dipakai saat membuat proyek baru atau mengganti nilainya.
    1. Di Dashboard Supabase > SQL Editor, isi dengan nilai yang **sama** dengan `IMPORT_WORKER_SECRET` di Vercel:
       ```sql
       select vault.create_secret('https://<domain-production>/api/admin/import/worker', 'cekharga_worker_url');
