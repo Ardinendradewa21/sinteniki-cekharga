@@ -27,7 +27,7 @@ sendiri; worker per menit lewat pg_cron; foto yang tidak punya URL gambar asli m
 | SB-07 worker | Selesai | `20261205100000`: job `cekharga-import-worker` tiap menit. 7 Des 2026: `IMPORT_WORKER_SECRET` di Vercel disamakan dengan `.env.local`, Vault `cekharga_worker_url` dan `cekharga_worker_secret` diisi, dan `net._http_response` mencatat 200. Mengganti nilainya: SOP-DEPLOY-VERCEL §5. |
 | SB-08 data | Sebagian | Lihat bawah. |
 | SB-09 dokumen | Selesai | `AGENTS.md`, `CLAUDE.md`, README, runbook, SOP, audit, dan komentar kode. Laporan QA, backlog, dan catatan kejadian lama yang menyebut InsForge dibiarkan sebagai riwayat. |
-| SB-10 produksi | Selesai | Preview lalu produksi 7 Des 2026: CI lulus, 9 alamat publik 200, smoke publik dan keamanan 17/17. Login admin di produksi belum diuji otomatis (menunggu akun QA). |
+| SB-10 produksi | Selesai | Preview lalu produksi 7 Des 2026: CI lulus, 9 alamat publik 200, smoke publik dan keamanan 17/17. Login admin, dasbor, dan Pusat Impor lulus smoke GitHub di produksi setelah akun QA dibuat (19 lulus, 2 dilewati). |
 
 **SB-08, isi data dari snapshot** (`scripts/ops/seed-dari-snapshot.ts`, idempoten). Sumber: cache data
 Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-data-2026-12-05\`
