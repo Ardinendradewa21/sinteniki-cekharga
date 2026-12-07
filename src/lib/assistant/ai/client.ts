@@ -9,7 +9,7 @@ import { createRateLimiter, type RateLimitResult } from "@/lib/rate-limit";
  * Gerbang model bahasa (PRD §9 dan §10).
  *
  * OpenRouter bicara protokol yang sama dengan OpenAI, jadi SDK-nya dipakai
- * ulang alih-alih menambah pustaka baru. Kuncinya berasal dari InsForge dan
+ * ulang alih-alih menambah pustaka baru. Kuncinya dari akun OpenRouter dan
  * TIDAK PERNAH ber-prefix NEXT_PUBLIC: seluruh panggilan model terjadi di
  * server.
  *

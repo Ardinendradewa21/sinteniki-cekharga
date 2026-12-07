@@ -23,7 +23,7 @@ import { enqueueChannelSync, purgeStaleYoutubeVideos } from "@/lib/reviews/sync"
  *   - penerapan antrean: klaim lease atomik yang sama dengan worker per menit.
  *
  * Pekerjaan yang tidak selesai dalam anggaran waktu dilanjutkan worker per
- * menit (`/api/admin/import/worker`, InsForge Schedules) atau halaman batch.
+ * menit (`/api/admin/import/worker`, pg_cron Supabase) atau halaman batch.
  */
 
 /*

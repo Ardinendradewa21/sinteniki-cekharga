@@ -7,9 +7,13 @@
 # formulir Tanya AI tidak memanggil OpenRouter, jadi tidak ada biaya AI.
 #
 # Secret: QA_ADMIN_EMAIL dan QA_ADMIN_PASSWORD (akun QA admin). Tanpa secret
-# itu, proyek admin dilewati dan hanya tes publik yang jalan. Kunci InsForge
+# itu, proyek admin dilewati dan hanya tes publik yang jalan. Kunci Supabase
 # sengaja tidak diberikan; tes yang membutuhkannya (TC-ROLE-01, TC-SEC-06)
 # melewati dirinya sendiri.
+#
+# Grup concurrency dipisah per lingkungan: deploy preview (mis. Dependabot)
+# juga memicu workflow ini dan sebelumnya membatalkan smoke produksi yang
+# sedang berjalan (7 Des 2026).
 name: E2E smoke produksi
 
 on:
@@ -17,7 +21,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: e2e-smoke
+  group: e2e-smoke-${{ github.event.deployment.environment || 'manual' }}
   cancel-in-progress: true
 
 permissions:

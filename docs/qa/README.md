@@ -21,7 +21,7 @@ Folder ini berisi seluruh artefak jaminan kualitas (QA) dan pengelolaan produk (
 | --- | --- | --- | --- |
 | `pnpm test:import`, `pnpm test:assistant`, `pnpm test:catalog` | Unit (aturan bisnis murni) | < 5 detik | – |
 | `pnpm test:integration` | Integrasi ke database nyata, data penanda `QAUji` | ± 30 detik | `.env.local` |
-| `pnpm qa:sql` | Validasi integritas data (SQL, hanya baca) | ± 1 menit | `.insforge/` ter-link |
+| `pnpm qa:sql` | Validasi integritas data (SQL, hanya baca) | ± 1 menit | `SUPABASE_DB_URL` di `.env.local` dan `psql` |
 | `pnpm test:e2e:smoke` | E2E jalur kritis (Playwright, tag `@smoke`) | ± 1 menit | Chrome terpasang |
 | `pnpm test:e2e` | E2E lengkap: publik, mobile, keamanan, admin, peran | ± 3 menit | lihat di bawah |
 

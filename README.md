@@ -8,7 +8,7 @@ Alat bantu memilih smartphone untuk konsumen Indonesia: spesifikasi, harga per v
 
 ## Teknologi
 
-Next.js 16 (App Router, Server Actions), React 19, Tailwind CSS 4 + shadcn/ui, InsForge (Postgres, Auth, Storage, Schedules), OpenRouter untuk Tanya AI, Vercel untuk hosting. Paket dikelola dengan pnpm.
+Next.js 16 (App Router, Server Actions), React 19, Tailwind CSS 4 + shadcn/ui, Supabase (Postgres, Auth, Storage, pg_cron), OpenRouter untuk Tanya AI, Vercel untuk hosting. Paket dikelola dengan pnpm.
 
 ## Menjalankan di lokal
 
@@ -21,7 +21,7 @@ pnpm dev                     # http://localhost:3000
 Akun admin dibuat lewat skrip, bukan halaman pendaftaran:
 
 ```bash
-node scripts/create-admin.mjs email@contoh.com          # kata sandi diminta di terminal
+node --env-file=.env.local scripts/create-admin.mjs email@contoh.com admin   # kata sandi diminta di terminal
 node --env-file=.env.local scripts/ganti-sandi-admin.mjs email@contoh.com
 ```
 
@@ -48,7 +48,7 @@ src/
   app/
     (public)/          halaman publik: beranda, products, compare, assistant, iklan, faq, ...
     admin/             login dan ruang kerja admin (produk, impor, iklan)
-    api/               route handler: health, cron/daily, admin/import/worker, ads/*, auth/refresh
+    api/               route handler: health, cron/daily, cron/worker, admin/import/worker, ads/*
     robots.ts, sitemap.ts, ads.txt/
   components/
     ui/                komponen dasar shadcn/ui
@@ -62,7 +62,7 @@ src/
     scrape/            tarik otomatis dari situs resmi dan GSMArena (scrape_jobs)
     admin/             aksi dan kueri admin produk, gerbang terbit, audit
     ads/               modul iklan (dibekukan sementara, lihat PB-10)
-    backend/           klien InsForge, pembacaan berhalaman, cache katalog
+    backend/           klien Supabase, pembacaan berhalaman, cache katalog
     auth/              sesi dan peran staf (requireStaff)
 migrations/            migrasi SQL berurutan waktu; perubahan skema selalu migrasi baru
 scripts/               skrip operasional (buat admin, ganti sandi, evaluasi AI) dan tes (scripts/tests)

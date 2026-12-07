@@ -8,26 +8,21 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-<!-- INSFORGE:START -->
-## InsForge backend
+## Backend Supabase
 
-This project uses [InsForge](https://insforge.dev): an all-in-one, open-source Postgres-based backend (BaaS) that gives this app a database, authentication, file storage, edge functions, realtime, an AI model gateway, and payments through one platform.
+Sejak 7 Desember 2026 produksi memakai [Supabase](https://supabase.com/docs) (Postgres, Auth, Storage, pg_cron). InsForge sudah tidak dipakai; jangan memakai skill `insforge*` atau `@insforge/*`. Riwayat dan status migrasi: `docs/ops/MIGRASI-SUPABASE.md`.
 
-- **Project:** **CekHarga** (API base `https://5bwufb5f.ap-southeast.insforge.app`)
-- **Skills:** these InsForge skills are installed for supported coding agents. Reach for them before implementing any InsForge feature instead of guessing the API:
-  - `insforge`: app code with the `@insforge/sdk` client (database CRUD, auth, storage, edge functions, realtime, AI, email, and Stripe payments).
-  - `insforge-cli`: backend and infrastructure via the `insforge` CLI (projects, SQL, migrations, RLS policies, storage buckets, functions, secrets, payment setup, schedules, deploys).
-  - `insforge-debug`: diagnosing failures (SDK/HTTP errors, RLS denials, auth and OAuth issues) and running security or performance audits.
-  - `insforge-integrations`: wiring external auth providers (Clerk, Auth0, WorkOS, Better Auth, etc.) for JWT-based RLS, or the OKX x402 payment facilitator.
-  - `find-skills`: discovering additional skills on demand.
-- **Credentials:** app code reads keys from `.env.local`; the CLI reads `.insforge/project.json`. Never hardcode or commit keys.
+- **Proyek:** `cekharga`, ref `cmnrlcylzomortkbnrhb`, `ap-southeast-1`, paket gratis.
+- **Skill:** muat `supabase` untuk kerja Supabase apa pun dan `supabase-postgres-best-practices` sebelum mengubah skema, RLS, indeks, atau fungsi.
+- **Klien data:** hanya lewat `src/lib/backend/supabase.ts` (server-only). `getPublicClient()` memakai publishable key dan tunduk pada RLS; `getAdminClient()` memakai secret key, melewati RLS, jadi hanya dipanggil setelah `requireStaff`/`requireAdmin` atau dari job server.
+- **Auth admin:** `@supabase/ssr` di `src/lib/auth/`. Hak akses dicek dengan `getUser()` di `dal.ts`; `proxy.ts` hanya menyegarkan sesi dan bukan gerbang akses.
+- **Kredensial:** dari `.env.local` atau env Vercel, tanpa prefix `NEXT_PUBLIC`. Secret key `sb_secret_...` dikirim di header `apikey`, bukan `Authorization: Bearer`.
 
-Key patterns:
+Pola penting:
 
-- Database inserts take an array: `insert([{ ... }])`.
-- Reference users with `auth.users(id)`; use `auth.uid()` in RLS policies.
-- For storage uploads, persist both the returned `url` and `key`.
-<!-- INSFORGE:END -->
+- Perubahan skema selalu berkas baru di `migrations/`, dipasang dengan psql lewat `SUPABASE_DB_URL` dan dicatat di `supabase_migrations.schema_migrations`. Tabel baru wajib RLS, dan hak bawaan `anon`/`authenticated` yang tidak diperlukan dicabut.
+- Satu baca Data API mengembalikan maksimal 1000 baris. Baca tabel penuh lewat helper berhalaman (`selectAll`, `selectWhereIn`).
+- Storage: `remove()` menerima larik, dan `upload()` mengembalikan `data.path`. Simpan URL publik dan kuncinya.
 
 ## Skill desain & marketing pihak ketiga
 

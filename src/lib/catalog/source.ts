@@ -45,7 +45,7 @@ const liveSource: CatalogSource = {
   mode: "live",
   loadDataset() {
     /*
-     * Data nyata dari InsForge (PRD §11 Irisan B).
+     * Data nyata dari Supabase (PRD §11 Irisan B).
      *
      * Perhatikan bahwa hasilnya melewati gerbang validasi yang PERSIS SAMA
      * dengan fixture demo. Itu disengaja: kalau bentuk data dari database

@@ -59,7 +59,7 @@ import { runSpecImport } from "@/lib/import/spec-runner";
  * Langkah bisa dipicu dari tiga tempat, semuanya memanggil fungsi ini:
  *   1. `after()` setelah admin menekan Terapkan,
  *   2. polling dari halaman batch selama halaman terbuka,
- *   3. route terjadwal /api/admin/import/worker (InsForge Schedules).
+ *   3. route terjadwal /api/admin/import/worker (pg_cron Supabase).
  * Klaim lease di database menjamin hanya satu worker per batch pada satu waktu.
  */
 

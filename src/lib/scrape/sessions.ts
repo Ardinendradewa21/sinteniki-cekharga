@@ -164,7 +164,7 @@ export async function claimCommit(sessionId: string): Promise<boolean> {
   // Sesi "committed" tanpa batch yang sudah lebih dari 5 menit berarti proses
   // pengiriman mati di tengah jalan; boleh diklaim ulang supaya tidak terkunci.
   // Dua UPDATE atomik terpisah, bukan satu `.or(... and(...))`: filter `or`
-  // bersarang di UPDATE ditolak PostgREST InsForge ("column ... does not exist").
+  // bersarang di UPDATE ditolak PostgREST backend lama, InsForge ("column ... does not exist").
   const fresh = await db()
     .from("scrape_sessions")
     .update({ status: "committed" })
