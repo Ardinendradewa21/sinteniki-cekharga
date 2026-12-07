@@ -10,7 +10,7 @@ import { headers } from "next/headers";
  * lebih longgar. Karena itu setiap pemakai sebaiknya memasang DUA lapis:
  * batas per klien, dan batas global per instance yang tidak bisa diakali
  * dengan memalsukan header IP. Kalau butuh batas yang tepat lintas instance,
- * pindahkan penyimpanannya ke store bersama (mis. tabel InsForge/Redis).
+ * pindahkan penyimpanannya ke store bersama (mis. tabel Supabase/Redis).
  */
 
 export type RateLimitResult = { allowed: boolean; retryAfterSec: number };

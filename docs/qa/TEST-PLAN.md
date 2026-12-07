@@ -33,14 +33,14 @@ Prioritas ditentukan dari dampak ke pengguna dan bisnis kali peluang terjadinya.
 | Jenis | Tujuan | Alat | Lokasi | Kapan dijalankan |
 | --- | --- | --- | --- | --- |
 | **Unit** | Aturan bisnis murni: aturan harga, impor, undo, pencocokan pemeriksaan harga, kebutuhan Tanya AI | `node --test` | `scripts/tests/*.test.ts` | Setiap perubahan kode |
-| **Integrasi** | Alur impor nyata ke database: terapkan, jejak asal, undo, foto, retensi | `node --test` + InsForge | `scripts/tests/integration/` | Setiap perubahan di `src/lib/import`, sebelum rilis |
+| **Integrasi** | Alur impor nyata ke database: terapkan, jejak asal, undo, foto, retensi | `node --test` + Supabase | `scripts/tests/integration/` | Setiap perubahan di `src/lib/import`, sebelum rilis |
 | **Functional (E2E)** | Fitur dari sisi pengguna sesuai acceptance criteria FR | Playwright | `e2e/public`, `e2e/admin` | Setiap PR (smoke), sebelum rilis (lengkap) |
 | **Regression** | Memastikan defect lama tidak kembali | Playwright tag `@regression`, unit | `e2e/`, `scripts/tests/` | Sebelum rilis, setelah perbaikan defect |
 | **Smoke** | Jalur kritis tetap hidup setelah deploy | Playwright tag `@smoke` | `e2e/` | Setiap deploy |
 | **System** | Sistem utuh: cron harian → batch → worker → katalog publik | Panggilan `/api/cron/daily` + E2E | TEST-REPORT | Sebelum rilis yang menyentuh jadwal/worker |
 | **Keamanan** | Gerbang admin, RLS anon, endpoint terjadwal, enumerasi akun | Playwright `request` + REST | `e2e/security` | Setiap PR |
 | **Aksesibilitas** | PRD §8: target 44 px, tanpa scroll horizontal, fokus terlihat | Playwright (Pixel 7) | `e2e/public/*.mobile.spec.ts` | Sebelum rilis |
-| **Data (SQL)** | Integritas data langsung di database | SQL via InsForge CLI | `scripts/qa/sql-checks.mjs` | Harian/mingguan dan sebelum rilis |
+| **Data (SQL)** | Integritas data langsung di database | SQL via psql (`SUPABASE_DB_URL`) | `scripts/qa/sql-checks.mjs` | Harian/mingguan dan sebelum rilis |
 | **UAT** | Pemilik produk menerima fitur dengan skenario bisnis | Manual | [UAT.md](UAT.md) | Akhir sprint (Sprint Review) |
 | **Eksploratif** | Mencari celah yang tidak tertangkap skrip | Manual, sesi berbatas waktu 60 menit | Catatan di DEFECTS.md | Setiap sprint |
 
@@ -48,14 +48,14 @@ Prioritas ditentukan dari dampak ke pengguna dan bisnis kali peluang terjadinya.
 
 | Lingkungan | URL | Database | Catatan |
 | --- | --- | --- | --- |
-| Lokal | `http://localhost:3100` (otomatis dinyalakan Playwright) | InsForge proyek CekHarga | Dev server Next.js 16 (Turbopack) |
+| Lokal | `http://localhost:3100` (otomatis dinyalakan Playwright) | Supabase proyek `cekharga` | Dev server Next.js 16 (Turbopack) |
 | Produksi | Vercel (menunggu URL publik) | Sama | Hanya smoke test (`E2E_BASE_URL=... pnpm test:e2e:smoke`) |
 
 **Risiko lingkungan:** belum ada database staging terpisah. Uji integrasi menulis ke database yang sama dengan katalog, dengan pengaman berikut:
 
 - Data uji selalu memakai penanda `QAUji` / `QA-UJI` dan dihapus sebelum serta sesudah tes, termasuk objek storage.
 - Uji E2E hanya membaca data katalog. Satu-satunya data yang ditulis E2E adalah akun staf sementara pada TC-ROLE-01, dan akun itu dihapus di `afterAll`.
-- Backlog **PB-09** mengusulkan InsForge branch sebagai lingkungan uji terpisah.
+- Backlog **PB-09** (lingkungan uji terpisah) dibatalkan PO 20 Oktober 2026 karena biaya.
 
 ## 5. Pendekatan per area
 

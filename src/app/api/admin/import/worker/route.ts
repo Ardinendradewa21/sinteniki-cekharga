@@ -4,11 +4,12 @@ import { runWorkerPass } from "@/lib/import/worker-pass";
 /**
  * Worker terjadwal penerapan batch impor (rencana kerja impor, Fase 1.4).
  *
- * Dipanggil InsForge Schedules setiap menit (`* * * * *`) dengan header
- * `Authorization: Bearer <IMPORT_WORKER_SECRET>`. Cron Vercel Hobby hanya
- * harian, jadi penjadwal per menit memakai InsForge (pg_cron). Tanpa secret
- * yang cocok: 401. Cadangan tanpa InsForge: cron worker Vercel
- * (/api/cron/worker) dua kali sehari.
+ * Dipanggil pg_cron + pg_net Supabase setiap menit (job
+ * `cekharga-import-worker`, migrasi 20261205100000) dengan header
+ * `Authorization: Bearer <IMPORT_WORKER_SECRET>`; URL dan secret-nya dibaca
+ * dari Supabase Vault. Cron Vercel Hobby hanya harian, jadi penjadwal per
+ * menit ada di database. Tanpa secret yang cocok: 401. Cadangan: cron worker
+ * Vercel (/api/cron/worker) dua kali sehari.
  *
  * Satu panggilan mengerjakan batch antre atau macet, job latar (scrape_jobs),
  * lalu antrean foto, sampai anggaran waktunya habis. Perawatan harian

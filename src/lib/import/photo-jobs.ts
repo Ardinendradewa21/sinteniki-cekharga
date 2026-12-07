@@ -299,8 +299,9 @@ export async function activePhotoJobs(batchIds: readonly string[], now = new Dat
  * Membatalkan antrean foto batch yang diurungkan, supaya foto tidak muncul
  * SETELAH undo. Pemanggil memastikan tidak ada job dengan lease aktif
  * (`activePhotoJobs`); job "running" yang lease-nya habis berarti worker-nya
- * berhenti, jadi aman ikut dibatalkan. Dua UPDATE terpisah karena InsForge
- * menolak `or(... and(...))` pada UPDATE.
+ * berhenti, jadi aman ikut dibatalkan. Dua UPDATE terpisah karena
+ * `or(... and(...))` pada UPDATE ditolak PostgREST backend lama (InsForge);
+ * bentuk ini tetap benar di Supabase.
  */
 export async function cancelBatchPhotoJobs(batchIds: readonly string[], now = new Date()): Promise<number> {
   if (batchIds.length === 0) return 0;

@@ -82,7 +82,7 @@ Alur 12 langkah Direct Selling dan modul sistem yang mendukungnya:
 | 11 | Pelunasan | Finance | Invoice akhir, catat bukti potong PPh 23 |
 | 12 | Evaluasi & perpanjangan | Sales | Duplikasi IO menjadi kampanye baru |
 
-## 6. Model Data (PostgreSQL / InsForge)
+## 6. Model Data (PostgreSQL / Supabase)
 
 ```sql
 -- Pihak pembeli iklan
@@ -281,9 +281,9 @@ Pertanyaan terbuka sebelumnya sudah dijawab dengan rekomendasi praktik standar. 
 ### 12.3 Keputusan teknis
 
 1. **Rail 160×600.** Tetap ada sebagai slot `rail_left` dan `rail_right` di `ad_slots` (ukuran standar IAB), default nonaktif. Ad Ops bisa mengaktifkannya tanpa deploy.
-2. **Peran pengguna.** Satu penyedia identitas (InsForge Auth). Staf memakai kolom `role` di `admin_users` (`admin`, `sales`, `adops`, `finance`, `legal`). Portal advertiser memakai tabel terpisah `advertiser_users` pada Fase 3, supaya akun brand tidak pernah punya akses staf.
+2. **Peran pengguna.** Satu penyedia identitas (Supabase Auth sejak 7 Desember 2026; sebelumnya InsForge). Staf memakai kolom `role` di `admin_users` (`admin`, `sales`, `adops`, `finance`, `legal`). Portal advertiser memakai tabel terpisah `advertiser_users` pada Fase 3, supaya akun brand tidak pernah punya akses staf.
 3. **Retensi event.** `ad_events` disimpan 90 hari. Fungsi `ad_rollup_and_purge()` meringkas event ke `ad_stats_daily` lalu menghapus event yang lebih lama. View `ad_daily_report` menggabungkan keduanya, sehingga laporan tetap utuh walaupun job belum berjalan.
-4. **Penjadwalan.** Job harian memanggil `POST /api/ads/maintenance` dengan header `Authorization: Bearer <ADS_CRON_SECRET>` lewat InsForge Schedules (cron `0 1 * * *`, 08.00 WIB). Job baru bisa dibuat setelah aplikasi punya URL publik.
+4. **Penjadwalan.** Job harian memanggil `POST /api/ads/maintenance` dengan header `Authorization: Bearer <ADS_CRON_SECRET>` sebagai cadangan. Sejak 20 Oktober 2026 pekerjaannya dijalankan cron harian Vercel `/api/cron/daily` (§14.5 butir 3).
 5. **Keputusan iklan.** Render utama di server (SSR) agar tanpa CLS dan tanpa request tambahan. `GET /api/ads/decide` tetap tersedia untuk klien lain.
 6. **Format native.** Tabel `creatives` ditambah kolom opsional `format`, `headline`, `body`, `cta_label`, dan `logo_url` untuk iklan native di slot in-feed. Label "Iklan" tetap wajib.
 7. **Slot tambahan.** Selain inventaris awal di bagian 4, ditambahkan `catalog_top` (970×90 / 320×100) dan `catalog_infeed` (native atau 1200×150) karena katalog adalah halaman dengan trafik terbanyak.

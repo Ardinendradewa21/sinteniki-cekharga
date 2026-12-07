@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 /**
  * Memeriksa header `Authorization: Bearer <secret>` untuk endpoint yang
- * dipanggil penjadwal (cron Vercel, InsForge Schedules).
+ * dipanggil penjadwal (cron Vercel, pg_cron Supabase).
  *
  * Kedua sisi di-hash dulu supaya `timingSafeEqual` selalu membandingkan
  * panjang yang sama: perbandingan langsung harus menolak lebih awal saat

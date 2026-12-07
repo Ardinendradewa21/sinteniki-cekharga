@@ -7,7 +7,7 @@ import { processScrapeStep } from "@/lib/scrape/jobs";
 /**
  * Satu putaran worker latar: batch impor yang antre atau macet, job tarik
  * otomatis dan sinkron ulasan (scrape_jobs), lalu antrean foto, sampai
- * anggaran waktu habis. Dipakai worker per menit InsForge
+ * anggaran waktu habis. Dipakai worker per menit pg_cron Supabase
  * (/api/admin/import/worker) dan cron worker Vercel (/api/cron/worker).
  * Klaim lease di database mencegah dua pemanggil memegang pekerjaan yang sama.
  */

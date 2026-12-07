@@ -18,7 +18,7 @@ import {
 import type { CatalogDataset } from "@/lib/catalog/schema";
 
 /**
- * Pengambilan dataset katalog dari InsForge (PRD §9 Irisan B).
+ * Pengambilan dataset katalog dari Supabase (PRD §9 Irisan B).
  *
  * Kontrak `CatalogSource` tetap berbentuk "satu dataset utuh", karena seluruh
  * aturan harga di PRD §7 adalah fungsi murni yang bekerja di atas dataset itu.

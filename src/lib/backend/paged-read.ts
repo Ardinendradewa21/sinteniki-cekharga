@@ -17,9 +17,10 @@ type Row = Record<string, unknown>;
 /**
  * Anggaran panjang nilai `.in()` per permintaan, dalam karakter URL.
  *
- * Seluruh nilai `.in()` masuk ke URL, dan gateway InsForge (openresty)
- * membalas 502 Bad Gateway begitu URL terlalu panjang. Terukur 2026-09-22:
- * 80 UUID (≈3 KB) masih lolos, 100 UUID (≈3,8 KB) sudah 502. Kelompok dipecah
+ * Seluruh nilai `.in()` masuk ke URL, dan gateway bisa menolak URL yang
+ * terlalu panjang. Angkanya dari gateway InsForge (backend sebelum 5 Des 2026,
+ * terukur 2026-09-22): 80 UUID (≈3 KB) lolos, 100 UUID (≈3,8 KB) 502. Batas
+ * Supabase belum diukur, jadi angka aman ini dipertahankan. Kelompok dipecah
  * menurut PANJANG, bukan jumlah, karena nilai non-UUID (mis. `source_key`)
  * bisa jauh lebih panjang setelah di-URL-encode. 1.800 karakter menyisakan
  * ruang untuk nama kolom, filter lain, urutan, dan paginasi.

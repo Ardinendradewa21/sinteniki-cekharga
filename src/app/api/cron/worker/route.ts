@@ -8,8 +8,8 @@ import { runWorkerPass } from "@/lib/import/worker-pass";
  *
  * Alasannya: cron harian membuat satu batch harga per merek, tetapi
  * anggarannya habis untuk membaca situs resmi, sehingga sebagian batch
- * tertahan "queued" sampai ada worker. Worker per menit InsForge belum tentu
- * terpasang; cron ini menjamin batch harga hari itu tetap diterapkan.
+ * tertahan "queued" sampai ada worker. Worker per menit (pg_cron
+ * Supabase) diam bila secret Vault-nya belum diisi; cron ini menjamin batch harga hari itu tetap diterapkan.
  * Header `Authorization: Bearer <CRON_SECRET>` dikirim Vercel otomatis.
  */
 

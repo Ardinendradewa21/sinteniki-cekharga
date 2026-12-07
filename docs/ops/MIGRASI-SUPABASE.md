@@ -8,9 +8,10 @@ Dokumen ini melengkapi `CLAUDE.md`, tidak menggantikannya. Alur kerja dengan PO,
 
 ---
 
-## 0. Status pelaksanaan (diperbarui 5 Desember 2026)
+## 0. Status pelaksanaan (diperbarui 7 Desember 2026)
 
-Branch `migrasi/supabase`. Proyek Supabase `cekharga` (ref `cmnrlcylzomortkbnrhb`, ap-southeast-1).
+Produksi `cekharga-id.vercel.app` memakai Supabase sejak 7 Desember 2026 (merge `844e5b4` dari branch
+`migrasi/supabase`). Bagian 1 dan seterusnya adalah rencana awal dan disimpan sebagai riwayat. Proyek Supabase `cekharga` (ref `cmnrlcylzomortkbnrhb`, ap-southeast-1).
 
 Keputusan PO (5 Des 2026): data dari snapshot cache plus InsForge bila pulih; Claude membuat dan
 mengisi proyek lewat MCP/psql; lupa sandi lewat email dimatikan (skrip); kunci OpenRouter milik
@@ -21,11 +22,12 @@ sendiri; worker per menit lewat pg_cron; foto yang tidak punya URL gambar asli m
 | SB-02 skema | Selesai | 43 migrasi via psql (MCP `apply_migration` dengan DROP otomatis ditolak di VS Code). Riwayat di `supabase_migrations.schema_migrations`. RLS 40/40 tabel; anon tanpa hak tulis, hanya 3 RPC iklan publik. |
 | SB-03 klien | Selesai | `src/lib/backend/supabase.ts`; `@insforge/sdk` dihapus. Tulis dibatasi 30 detik di `resilient-fetch.ts` (supabase-js tanpa timeout). |
 | SB-04 pemanggil | Selesai | 45 file. |
-| SB-05 auth | Selesai | `@supabase/ssr`, cookie httpOnly, `getUser()` di DAL, `getClaims()` di proxy. Akun staf belum dibuat (PO menjalankan `scripts/create-admin.mjs`). |
+| SB-05 auth | Selesai | `@supabase/ssr`, cookie httpOnly, `getUser()` di DAL, `getClaims()` di proxy. Satu akun admin sudah dibuat PO (5 Des 2026); akun staf lain dibuat dengan `scripts/create-admin.mjs`. |
 | SB-06 storage | Selesai | 3 bucket (`20261205090100`). |
-| SB-07 worker | Selesai, menunggu Vault | `20261205100000`: job `cekharga-import-worker` tiap menit, diam sampai Vault `cekharga_worker_url` dan `cekharga_worker_secret` diisi PO setelah produksi pindah. |
+| SB-07 worker | Selesai, menunggu Vault | `20261205100000`: job `cekharga-import-worker` tiap menit, diam sampai Vault `cekharga_worker_url` dan `cekharga_worker_secret` diisi (SOP-DEPLOY-VERCEL §5). Per 7 Des 2026 nilai `IMPORT_WORKER_SECRET` di `.env.local` berbeda dengan Vercel (401), jadi harus disamakan dulu. |
 | SB-08 data | Sebagian | Lihat bawah. |
-| SB-09, SB-10 | Belum | Pembersihan dokumen/CLAUDE.md, verifikasi penuh, preview deploy. |
+| SB-09 dokumen | Selesai | `AGENTS.md`, `CLAUDE.md`, README, runbook, SOP, audit, dan komentar kode. Laporan QA, backlog, dan catatan kejadian lama yang menyebut InsForge dibiarkan sebagai riwayat. |
+| SB-10 produksi | Selesai | Preview lalu produksi 7 Des 2026: CI lulus, 9 alamat publik 200, smoke publik dan keamanan 17/17. Login admin di produksi belum diuji otomatis (menunggu akun QA). |
 
 **SB-08, isi data dari snapshot** (`scripts/ops/seed-dari-snapshot.ts`, idempoten). Sumber: cache data
 Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-data-2026-12-05\`
