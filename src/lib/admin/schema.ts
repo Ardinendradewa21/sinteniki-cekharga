@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { parseRupiahInput } from "@/lib/admin/rupiah-input";
+import { toHttpsUrl } from "@/lib/import/listing-url";
 import { cardFieldsSchema } from "@/lib/reviews/card-input";
 
 /**
@@ -117,7 +118,7 @@ export const offerInput = z.object({
   variantId: z.uuid("Varian tidak dikenal"),
   marketplace: z.string().trim().min(1, "Marketplace wajib diisi"),
   sellerName: z.string().trim().min(1, "Nama penjual wajib diisi"),
-  url: z.httpUrl("URL listing harus http/https"),
+  url: z.httpUrl("URL listing harus http/https").transform(toHttpsUrl),
   warranty: optionalText,
   listingStatus: z.enum(["active", "out-of-stock", "ambiguous", "inactive"]),
   sellerVerified: z.preprocess((v) => v === "on" || v === "true", z.boolean()),

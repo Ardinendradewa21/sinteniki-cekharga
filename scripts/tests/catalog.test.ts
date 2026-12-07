@@ -467,6 +467,8 @@ test("schema penawaran: harga opsional saat menambah, wajib saat mencatat", () =
   assert.ok(withPrice.success);
   assert.equal(withPrice.data.priceIdr, 2_849_000);
   assert.equal(offerInput.safeParse({ ...base, priceIdr: "0" }).success, false);
+  const httpUrl = offerInput.safeParse({ ...base, url: "http://shopee.co.id/motorola-g77-power-i.1.2" });
+  assert.equal(httpUrl.data?.url, base.url, "tautan http disimpan sebagai https");
 
   const offerId = "9dbe4e37-3d7b-4c8a-852d-369fa9f1290a";
   assert.equal(priceInput.safeParse({ offerId, priceIdr: "2.849.000" }).data?.priceIdr, 2_849_000);

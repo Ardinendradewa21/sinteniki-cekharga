@@ -949,6 +949,13 @@ test("URL listing: parameter Shopee dibuang, tautan gambar dan host yang tidak c
   assert.match(mismatch!.issue ?? "", /bukan halaman Shopee/);
 });
 
+test("URL listing http disimpan sebagai https (SQL-04, 7 Des 2026)", () => {
+  const [shopee] = canonicalOf([
+    unifiedOffer({ model_name: "Redmi Note 17 5G", url: "http://shopee.co.id/x-i.1.2?extraParams=%7B%7D" }).offerRows[0]!,
+  ]);
+  assert.equal(shopee!.offer?.row.url, "https://shopee.co.id/x-i.1.2");
+});
+
 test("warna: Erafone dari akhiran judul, nama dirapikan, gabungan tanpa duplikat", () => {
   const listing = readErafoneListing({ a: "https://erafone.com/produk/x", b: "Xiaomi Redmi Note 17 Pro 8/256GB - Cloud Blush", c: "Rp 5.799.000" });
   assert.equal(listing?.color, "Cloud Blush");

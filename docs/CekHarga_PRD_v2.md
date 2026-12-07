@@ -261,7 +261,7 @@ Utamakan penggunaan ulang stack repository. Jangan mengganti framework atau mema
 
 - **Frontend:** Next.js App Router, TypeScript, Tailwind CSS, primitive project/shadcn yang sudah disesuaikan, Hugeicons, Urbanist (angka tabular Plus Jakarta Sans). Server Component secara default; Client Component untuk interaksi nyata.
 - **Backend:** modular monolith dengan domain katalog, penawaran, review, dan rekomendasi. Route/API tipis; logika data dan eligibility berada di service yang dapat diuji.
-- **Database:** PostgreSQL; InsForge menjadi opsi layanan yang direncanakan. Periksa kemampuan dan konfigurasi aktual sebelum mengandalkannya untuk auth/storage.
+- **Database:** Supabase (PostgreSQL, Auth, Storage, pg_cron) sejak 7 Desember 2026, menggantikan InsForge. Perubahan skema lewat berkas baru di `migrations/`; status migrasi ada di `docs/ops/MIGRASI-SUPABASE.md`.
 - **AI:** OpenRouter melalui integrasi server; model configurable. Gunakan SDK existing bila sesuai, tidak perlu menambah beberapa SDK dengan fungsi sama.
 - **Ingestion:** Python untuk normalisasi/import spesifikasi. Pemeriksaan harga melalui adapter sumber yang diizinkan, dijadwalkan terpisah dari request halaman.
 - **Contract:** validasi runtime dengan Zod dan tipe turunan schema. Gunakan contract existing bila kompatibel; perubahan kontrak bermakna harus dijelaskan sebelum diterapkan lintas consumer.
