@@ -2,7 +2,7 @@
 
 Langkah saat produksi (`cekharga-id.vercel.app`) terganggu. Disusun 4 Desember 2026 dari audit full stack (area 12 dan 13), setelah gangguan nyata pada hari yang sama: InsForge (backend saat itu) menjawab 504, `/api/health` produksi 503, halaman yang ter-cache tetap tampil, halaman tanpa cache lambat (16 detik), dan login admin serta Tanya AI gagal. Diperbarui 7 Desember 2026 setelah produksi pindah ke Supabase (proyek `cekharga`, ref `cmnrlcylzomortkbnrhb`).
 
-Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`) membuka issue berlabel `insiden` bila `/api/health` gagal dua kali berturut-turut, lalu menutupnya saat pulih.
+Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`) membuka issue berlabel `insiden` bila `/api/health` gagal dua kali berturut-turut, lalu menutupnya saat pulih. Jadwalnya tiap 15 menit, tetapi GitHub sering melewatinya: 7 sampai 11 Desember 2026 hanya berjalan sekitar dua kali sehari. Jangan menunggu issue itu bila ada laporan gangguan.
 
 ## 1. Tentukan sumber gangguan (5 menit pertama)
 
@@ -20,7 +20,7 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 
 ### A. Backend Supabase tidak terjangkau
 1. Pastikan dari dua sumber (health aplikasi dan dashboard Supabase).
-2. Bila proyek dijeda: dashboard Supabase > proyek `cekharga` > **Resume project**. Paket gratis dijeda bila aktivitas database rendah selama 7 hari; pemiliknya menerima email peringatan sekitar seminggu sebelumnya. Proyek yang dijeda hanya bisa dipulihkan dalam 90 hari. Pemantau uptime memanggil `/api/health` tiap 15 menit dan ikut menjadi aktivitas, jadi jangan dimatikan.
+2. Bila proyek dijeda: dashboard Supabase > proyek `cekharga` > **Resume project**. Paket gratis dijeda bila aktivitas database rendah selama 7 hari; pemiliknya menerima email peringatan sekitar seminggu sebelumnya. Proyek yang dijeda hanya bisa dipulihkan dalam 90 hari. Worker per menit memanggil aplikasi dan membaca database, jadi ikut menjaga aktivitas; jangan dimatikan.
 3. Bila proyek aktif tetapi tidak menjawab, cek status.supabase.com dan batas paket gratis (Dashboard > Usage), lalu tunggu atau laporkan ke dukungan Supabase.
 4. Selama gangguan: halaman yang ter-cache tetap tampil; JANGAN menjalankan impor atau skrip penulis harga. Tanya AI menolak sendiri karena kuota dibaca dari DB (gagal tertutup).
 5. Selama gangguan JANGAN deploy ke produksi. Deploy baru belum punya cache data, jadi halaman detail produk error 500 (kejadian 5 Des 2026). Sejak itu build produksi Vercel dibatalkan sendiri oleh `scripts/require-backend.mjs` bila backend tidak menjawab, dan deploy lama tetap tayang. Merge yang masuk saat gangguan: setelah backend pulih, buka Vercel > Deployments > deploy itu > **Redeploy**. Pintasan darurat (risiko di atas diterima): env `CEKHARGA_SKIP_BACKEND_CHECK=1` untuk satu deploy, lalu hapus.
@@ -42,6 +42,7 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 2. Sandi database (`SUPABASE_DB_URL`): Dashboard > Database > Settings, reset sandi, perbarui `.env.local`. Aplikasi tidak memakainya.
 3. `IMPORT_WORKER_SECRET`: ganti di Vercel, redeploy, lalu perbarui Vault (SOP-DEPLOY-VERCEL §5).
 4. Kunci OpenRouter: ganti di dashboard OpenRouter dan env Vercel, lalu redeploy.
+5. Sandi akun QA admin: ganti dengan `scripts/ganti-sandi-admin.mjs`, lalu samakan `QA_ADMIN_PASSWORD` di `.env.local` dan secret GitHub. Kejadian 11 Desember 2026: repo GitHub ini publik, dan laporan Playwright yang diunggah saat smoke gagal memuat sandi itu. Sandi diganti, tiga artifact dihapus, dan laporan tidak lagi diunggah. Jangan mengunggah laporan, trace, atau screenshot admin sebagai artifact.
 
 ### E. Kredit OpenRouter habis
 Tanya AI menampilkan galat dan formulir tanpa AI tetap jalan. Cek sisa kredit dan batas kunci di dashboard OpenRouter, isi ulang, tidak perlu redeploy.

@@ -1,18 +1,20 @@
 # Pemantau uptime produksi (audit full stack 4 Desember 2026, area 13).
 #
-# Tiap 15 menit memanggil /api/health. Jawaban selain 200 dua kali berturut-
+# Dijadwalkan tiap 15 menit memanggil /api/health. Jawaban selain 200 dua kali berturut-
 # turut (jeda 60 detik) dianggap gangguan: workflow gagal dan sebuah issue
 # berlabel "insiden" dibuka, atau dikomentari bila sudah ada yang terbuka.
 # Saat pulih, issue itu diberi komentar "pulih" dan ditutup.
 #
-# GitHub mengirim email ke pemilik repo untuk issue baru. Jadwal Actions bisa
-# tertunda beberapa menit saat runner sibuk; ini pemantau gratis, bukan SLA.
+# GitHub mengirim email ke pemilik repo untuk issue baru. Ini pemantau gratis,
+# bukan SLA: jadwalnya sering dilewati GitHub. Terukur 7-11 Des 2026 hanya
+# berjalan sekitar dua kali sehari. Menitnya digeser dari awal jam, saat antrean
+# Actions paling padat.
 # Tanpa secret: hanya membaca endpoint publik.
 name: Uptime produksi
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 concurrency:

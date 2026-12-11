@@ -46,7 +46,8 @@ test.describe("Detail produk (FR-03, FR-05)", () => {
     test.skip((await colors.count()) < 2, "produk ini belum punya dua warna tercatat");
     const price = await page.locator("main").getByText(/^Rp[\d.]+$/).first().innerText();
     const target = colors.and(page.locator(":not([aria-current])")).first();
-    const name = (await target.innerText()).trim();
+    // Baris pertama saja: warna tanpa foto punya teks tambahan untuk pembaca layar.
+    const name = (await target.innerText()).trim().split(/\r?\n/)[0]!.trim();
     await target.click();
     await expect(page).toHaveURL(/[?&]warna=/);
     await expect(colors.filter({ hasText: name }).first()).toHaveAttribute("aria-current", "true");

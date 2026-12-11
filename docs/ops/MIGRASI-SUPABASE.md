@@ -41,8 +41,9 @@ Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-dat
   tercatat di `foto-menunggu-insforge.json` (folder penyelamatan). 56 dari 81 produk sementara tanpa
   foto (tampil ilustrasi generik).
 - Tidak ada di snapshot: riwayat harga sebelum harga terakhir, data iklan (advertiser, PKS, IO,
-  materi, event), `admin_users`, ulasan YouTube (kanal sudah ada dari migrasi; video/kandidat
-  belum), `compare_pairs`, riwayat impor/job. Diambil dari InsForge bila pulih.
+  materi, event), `admin_users`, `compare_pairs`, riwayat impor/job. Diambil dari InsForge bila
+  pulih. Ulasan YouTube juga tidak ada di snapshot, tetapi sudah terisi ulang dari sinkronisasi
+  harian (11 Des 2026: 336 video, 364 kandidat).
 - Temuan data lama yang ikut terbawa (bukan akibat migrasi): `qa:sql` SQL-04 (2 penawaran Shopee
   ber-`http://`; diperbaiki 7 Des 2026, formulir admin dan impor kini menyimpan https) dan SQL-12
   (115 penawaran belum diperiksa ulang > 7 hari per 7 Des 2026).
