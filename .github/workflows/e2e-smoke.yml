@@ -9,7 +9,7 @@
 # Secret: QA_ADMIN_EMAIL dan QA_ADMIN_PASSWORD (akun QA admin). Tanpa secret
 # itu, proyek admin dilewati dan hanya tes publik yang jalan. Kunci Supabase
 # sengaja tidak diberikan; tes yang membutuhkannya (TC-ROLE-01, TC-SEC-06)
-# melewati dirinya sendiri.
+# melewati dirinya sendiri dan dijalankan dari komputer lokal.
 #
 # Grup concurrency dipisah per lingkungan: deploy preview (mis. Dependabot)
 # juga memicu workflow ini dan sebelumnya membatalkan smoke produksi yang
@@ -60,11 +60,7 @@ jobs:
       # Runner ubuntu-latest sudah memuat Google Chrome (channel "chrome").
       - name: E2E smoke
         run: pnpm test:e2e:smoke --workers=2
-
-      - name: Simpan laporan bila gagal
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: playwright-report
-          retention-days: 7
+      # Laporan Playwright SENGAJA tidak diunggah. Repo ini publik, dan laporan
+      # serta trace merekam isian formulir login dan cookie sesi admin; sampai
+      # 11 Des 2026 sandi akun QA ikut terbaca dari artifact. Galatnya tetap
+      # tampil di log langkah di atas (GitHub menyamarkan nilai secret di log).

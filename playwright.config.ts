@@ -10,8 +10,10 @@ import { defineConfig, devices } from "@playwright/test";
  *   (hanya untuk membuat akun staf sementara di uji peran).
  * - Tag: @smoke (jalur kritis, < 2 menit) dan @regression (lengkap).
  *   `pnpm test:e2e:smoke` menjalankan @smoke saja.
- * - Suite ini hanya MEMBACA data katalog. Uji yang menulis (impor, undo)
- *   ada di uji integrasi `pnpm test:integration` dengan data penanda QAUji.
+ * - Suite ini tidak mengubah katalog atau harga. Uji @regression admin membuat
+ *   pratinjau impor `qa-e2e-*` lalu membatalkan dan menghapusnya, dan uji peran
+ *   membuat satu akun staf sementara. Uji yang menerapkan impor dan undo ada di
+ *   uji integrasi `pnpm test:integration` dengan data penanda QAUji.
  */
 
 try {
@@ -42,8 +44,9 @@ export default defineConfig({
     channel: "chrome",
     locale: "id-ID",
     timezoneId: "Asia/Jakarta",
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    // Di CI dimatikan: repo publik, sedangkan trace merekam sandi dan cookie admin.
+    trace: process.env.CI ? "off" : "retain-on-failure",
+    screenshot: process.env.CI ? "off" : "only-on-failure",
   },
   projects: [
     { name: "publik", testMatch: /public\/.*\.spec\.ts/, testIgnore: /\.mobile\.spec\.ts/, use: { ...devices["Desktop Chrome"], channel: "chrome" } },

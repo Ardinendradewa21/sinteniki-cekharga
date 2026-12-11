@@ -81,7 +81,12 @@ test.describe("Dasbor admin", () => {
     await expect(firstRow.getByRole("cell")).toHaveCount(14);
     // Badge menu menyebut artinya untuk pembaca layar, bukan angka telanjang.
     const nav = page.getByRole("navigation", { name: "Navigasi admin" }).first();
-    await expect(nav.getByRole("link", { name: /Kelola produk.*produk draft/ })).toBeVisible();
+    const badged = nav.getByRole("link", {
+      name: /\d+ (produk draft|kandidat ulasan menunggu|materi iklan menunggu review)/,
+    });
+    // Angka hanya tampil bila ada pekerjaan menunggu, jadi bergantung data produksi.
+    test.skip((await badged.count()) === 0, "tidak ada pekerjaan menunggu di menu mana pun");
+    await expect(badged.first()).toBeVisible();
   });
 
   test("TC-ADM-05 aksi massal produk hanya muncul setelah ada yang dicentang (CD-03) @regression", async ({ page }) => {
@@ -96,6 +101,15 @@ test.describe("Dasbor admin", () => {
   });
 });
 
+/**
+ * Supabase menolak secret key (401) bila User-Agent-nya browser, dan fixture
+ * `request` memakai User-Agent Chrome dari devices. Tanpa header ini pembersih
+ * batch uji gagal diam-diam dan akun staf uji tidak bisa dibuat (11 Des 2026).
+ */
+function secretHeaders(key: string) {
+  return { apikey: key, "User-Agent": "cekharga-e2e" };
+}
+
 test.describe("Pusat Impor", () => {
   // Satu worker untuk seluruh grup: dengan fullyParallel, afterAll berjalan di
   // setiap worker dan menghapus batch "qa-e2e-*" milik tes yang masih jalan
@@ -107,9 +121,10 @@ test.describe("Pusat Impor", () => {
     const backendUrl = process.env.SUPABASE_URL;
     const key = process.env.SUPABASE_SECRET_KEY;
     if (!backendUrl || !key) return;
-    await request.delete(`${backendUrl}/rest/v1/import_batches?source_label=like.qa-e2e*`, {
-      headers: { apikey: key },
+    const cleaned = await request.delete(`${backendUrl}/rest/v1/import_batches?source_label=like.qa-e2e*`, {
+      headers: secretHeaders(key),
     });
+    expect(cleaned.ok(), `batch uji gagal dihapus: ${cleaned.status()}`).toBe(true);
   });
 
   test("TC-IMP-01 lima tab tersedia (termasuk Salin harga & foto) dan tab riwayat menampilkan asal batch @smoke", async ({ page }) => {
@@ -336,7 +351,7 @@ const apiKey = process.env.SUPABASE_SECRET_KEY;
 async function createStaff(request: APIRequestContext, role: string) {
   const email = `qa-${role}-${Date.now()}@example.com`;
   const password = `${randomBytes(18).toString("base64url")}A1!`;
-  const headers = { apikey: apiKey!, "Content-Type": "application/json" };
+  const headers = { ...secretHeaders(apiKey!), "Content-Type": "application/json" };
   const created = await request.post(`${backend}/auth/v1/admin/users`, {
     headers,
     data: { email, password, email_confirm: true },
@@ -352,9 +367,11 @@ async function createStaff(request: APIRequestContext, role: string) {
 }
 
 async function deleteStaff(request: APIRequestContext, userId: string) {
-  const headers = { apikey: apiKey! };
-  await request.delete(`${backend}/rest/v1/admin_users?user_id=eq.${userId}`, { headers });
-  await request.delete(`${backend}/auth/v1/admin/users/${userId}`, { headers });
+  const headers = secretHeaders(apiKey!);
+  const revoked = await request.delete(`${backend}/rest/v1/admin_users?user_id=eq.${userId}`, { headers });
+  const removed = await request.delete(`${backend}/auth/v1/admin/users/${userId}`, { headers });
+  // Akun staf sementara tidak boleh tertinggal diam-diam di produksi.
+  expect(revoked.ok() && removed.ok(), `akun QA sementara gagal dihapus: ${revoked.status()}/${removed.status()}`).toBe(true);
 }
 
 test.describe("Peran staf non-admin", () => {

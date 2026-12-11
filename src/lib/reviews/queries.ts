@@ -28,16 +28,17 @@ type ReviewChannel = {
 export async function listReviewChannels(): Promise<ReviewChannel[]> {
   const [channels, candidates, jobs] = await Promise.all([
     db().from("review_channels").select("id, handle, title, is_active, last_synced_at, last_error").order("handle"),
-    db().from("review_candidates").select("video_id").eq("status", "pending").limit(5000),
+    // Berhalaman: Data API memotong diam-diam di 1000 baris.
+    selectWhereIn("review_candidates", "id, video_id", "status", ["pending"]),
     db().from("scrape_jobs").select("official_id").eq("kind", "youtube").in("status", ["queued", "running"]),
   ]);
   if (channels.error) throw new Error("Daftar channel gagal dibaca.");
-  const videoIds = [...new Set(((candidates.data ?? []) as { video_id: string }[]).map((row) => row.video_id))];
+  const videoIds = [...new Set(candidates.map((row) => String(row.video_id)))];
   const videos = videoIds.length ? await selectWhereIn("review_videos", "id, channel_id", "id", videoIds) : [];
   const channelOfVideo = new Map(videos.map((row) => [String(row.id), String(row.channel_id)]));
   const pendingByChannel = new Map<string, number>();
-  for (const row of (candidates.data ?? []) as { video_id: string }[]) {
-    const channel = channelOfVideo.get(row.video_id);
+  for (const row of candidates) {
+    const channel = channelOfVideo.get(String(row.video_id));
     if (channel) pendingByChannel.set(channel, (pendingByChannel.get(channel) ?? 0) + 1);
   }
   const syncing = new Set(((jobs.data ?? []) as { official_id: string }[]).map((row) => row.official_id));
@@ -134,10 +135,9 @@ export async function getCandidate(id: string): Promise<ReviewCandidate | null> 
 
 /** Produk yang punya kandidat menunggu, untuk saringan di panel. */
 export async function productsWithPendingCandidates(): Promise<{ id: string; name: string; pending: number }[]> {
-  const { data, error } = await db().from("review_candidates").select("product_id").eq("status", "pending").limit(5000);
-  if (error) throw new Error("Kandidat ulasan gagal dibaca.");
+  const pending = await selectWhereIn("review_candidates", "id, product_id", "status", ["pending"]);
   const counts = new Map<string, number>();
-  for (const row of (data ?? []) as { product_id: string }[]) counts.set(row.product_id, (counts.get(row.product_id) ?? 0) + 1);
+  for (const row of pending) counts.set(String(row.product_id), (counts.get(String(row.product_id)) ?? 0) + 1);
   if (counts.size === 0) return [];
   const products = await selectWhereIn("products", "id, brand, model", "id", [...counts.keys()], { includeDeleted: true });
   return products
