@@ -10,7 +10,8 @@
 //   permintaan adalah ukuran asli foto. Thumbnail kecil (sisi < 150 px, atau
 //   hasil perkecilan di bawah 384 px) dilewati.
 // - Hanya produk yang saat ini belum punya foto sama sekali yang diisi, supaya
-//   galeri yang sudah diatur admin tidak berubah.
+//   galeri yang sudah diatur admin tidak berubah. Satu pengecualian: grup warna
+//   yang berfoto tetapi tanpa sampul mendapat kembali sampul lamanya.
 // - Baris memakai id lama, jadi bila InsForge pulih, pemulihan penuh menimpa
 //   baris yang sama. original_url dikosongkan karena URL gambar asli tidak
 //   diketahui.
@@ -106,18 +107,33 @@ const { data: products, error: productError } = await db
 if (productError) throw new Error(productError.message);
 const { data: photoRows, error: photoError } = await db
   .from("product_assets")
-  .select("product_id")
+  .select("id, product_id, color, is_cover")
   .eq("kind", "photo");
 if (photoError) throw new Error(photoError.message);
 
+const groupOf = (productId: string, color: string | null) => `${productId}:${color ?? ""}`;
 const withPhotos = new Set((photoRows ?? []).map((r) => r.product_id as string));
 const names = new Map((products ?? []).map((p) => [p.id as string, `${p.brand} ${p.model}`]));
 const targets = new Set([...names.keys()].filter((id) => !withPhotos.has(id)));
+const existingIds = new Set((photoRows ?? []).map((r) => r.id as string));
+// Grup warna yang sudah berfoto tetapi sampulnya masih tertahan di InsForge:
+// hanya sampul lamanya yang dipulihkan, foto lain di grup itu tidak diubah.
+const coveredGroups = new Set(
+  (photoRows ?? []).filter((r) => r.is_cover).map((r) => groupOf(r.product_id as string, r.color as string | null))
+);
+const groupsWithoutCover = new Set(
+  (photoRows ?? [])
+    .map((r) => groupOf(r.product_id as string, r.color as string | null))
+    .filter((group) => !coveredGroups.has(group))
+);
 
 type Planned = Pending & { file: string; width: number; height: number };
 const planned: Planned[] = [];
 for (const row of pending) {
-  if (row.kind !== "photo" || !targets.has(row.productId)) continue;
+  if (row.kind !== "photo" || existingIds.has(row.id)) continue;
+  const fillsProduct = targets.has(row.productId);
+  const fillsCover = row.isCover && groupsWithoutCover.has(groupOf(row.productId, row.color));
+  if (!fillsProduct && !fillsCover) continue;
   const best = await bestFile(row.src);
   if (best) planned.push({ ...row, file: best.path, width: best.width, height: best.height });
 }
@@ -130,8 +146,11 @@ for (const row of [...planned].sort((a, b) => Number(b.isCover) - Number(a.isCov
   if (!coverByGroup.has(group)) coverByGroup.set(group, row.id);
 }
 
-const helped = new Set(planned.map((r) => r.productId));
+const helped = new Set(planned.filter((r) => targets.has(r.productId)).map((r) => r.productId));
 console.log(`produk tanpa foto: ${targets.size}; tertolong: ${helped.size}; foto dipulihkan: ${planned.length}`);
+for (const row of planned.filter((r) => !targets.has(r.productId))) {
+  console.log(`  sampul ${names.get(row.productId)} (${row.color ?? "tanpa warna"}): ${row.width}x${row.height}`);
+}
 for (const id of targets) {
   const rows = planned.filter((r) => r.productId === id);
   console.log(`  ${names.get(id)}: ${rows.length ? rows.map((r) => `${r.width}x${r.height}`).join(", ") : "tidak ada di cache"}`);
@@ -183,5 +202,14 @@ for (const row of planned) {
   done.push({ id: row.id, productId: row.productId, key: storageKey });
 }
 
-writeFileSync(join(dir, "foto-dipulihkan-dari-cache.json"), JSON.stringify(done, null, 2));
+// Jalankan ulang aman: baris yang sudah ada dilewati, daftar lama ditambah.
+const logFile = join(dir, "foto-dipulihkan-dari-cache.json");
+const previous: typeof done = (() => {
+  try {
+    return JSON.parse(readFileSync(logFile, "utf8"));
+  } catch {
+    return [];
+  }
+})();
+writeFileSync(logFile, JSON.stringify([...previous, ...done], null, 2));
 console.log(`tertulis: ${done.length} foto (daftar di foto-dipulihkan-dari-cache.json)`);
