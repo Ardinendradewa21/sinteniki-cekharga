@@ -37,12 +37,18 @@ Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-dat
   (`store_id` dipetakan lewat slug), 242 harga terakhir, 242 pemeriksaan berhasil terakhir,
   3 ringkasan ulasan, 6 redirect slug, 5 ilustrasi generik, 144 foto (diunduh ulang dari URL gambar
   asli lewat `reprocessAssetPhoto`, 0 gagal).
-- Belum ada: 585 foto yang hanya menyimpan URL halaman. Barisnya beserta kunci storage InsForge
-  tercatat di `foto-menunggu-insforge.json` (folder penyelamatan). 56 dari 81 produk sementara tanpa
-  foto (tampil ilustrasi generik).
+- 585 foto hanya menyimpan URL halaman. Barisnya beserta kunci storage InsForge tercatat di
+  `foto-menunggu-insforge.json` (folder penyelamatan). 14 Des 2026 (persetujuan PO): 61 di antaranya
+  dipulihkan dari cache optimasi gambar Next yang ikut diselamatkan (`images-main`, `images-rv03`)
+  lewat `scripts/ops/pulihkan-foto-dari-cache.ts`. Akibatnya 56 produk yang sebelumnya tanpa foto
+  kini punya minimal satu foto, dan sampul Opal White Xiaomi 17T kembali. Foto itu berukuran asli
+  (kebanyakan 160x212 dari GSMArena), hanya dikodekan ulang, dan id barisnya sama dengan data lama.
+  Daftarnya ada di `foto-dipulihkan-dari-cache.json`. Sisa 524 foto galeri tetap menunggu InsForge.
 - Tidak ada di snapshot: riwayat harga sebelum harga terakhir, data iklan (advertiser, PKS, IO,
-  materi, event), `admin_users`, `compare_pairs`, riwayat impor/job. Diambil dari InsForge bila
-  pulih. Ulasan YouTube juga tidak ada di snapshot, tetapi sudah terisi ulang dari sinkronisasi
+  materi, event), `admin_users`, riwayat impor/job. Diambil dari InsForge bila pulih. Cache data
+  4 Des 2026 menunjukkan `compare_pairs` kosong, tidak ada materi iklan yang tayang, dan pengaturan
+  iklan (ID AdSense, kontak sales, PPN, ads.txt) masih kosong. Slot iklan di Supabase sama dengan
+  cache itu. Jadi data iklan yang hilang hanya kampanye uji internal (house ad Rp0). Ulasan YouTube juga tidak ada di snapshot, tetapi sudah terisi ulang dari sinkronisasi
   harian (11 Des 2026: 336 video, 364 kandidat).
 - Temuan data lama yang ikut terbawa (bukan akibat migrasi): `qa:sql` SQL-04 (2 penawaran Shopee
   ber-`http://`; diperbaiki 7 Des 2026, formulir admin dan impor kini menyimpan https) dan SQL-12
@@ -50,7 +56,8 @@ Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-dat
 
 **Bila InsForge pulih:** salin foto dari `foto-menunggu-insforge.json` (unduh objek InsForge per
 `insforgeKey`, unggah ke bucket `product-images`, upsert barisnya), lalu tabel yang belum ada di
-atas. Jangan menimpa data yang sudah diubah di Supabase setelah pindah.
+atas. Jangan menimpa data yang sudah diubah di Supabase setelah pindah. Baris dari cache boleh
+ditimpa karena isinya sama. Perhatikan sampul: satu sampul per warna (indeks unik).
 
 ---
 
