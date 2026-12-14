@@ -23,15 +23,15 @@
     "qa:sql": "node --env-file-if-exists=.env.local scripts/qa/sql-checks.mjs"
   },
   "dependencies": {
-    "@hugeicons/core-free-icons": "^4.4.0",
-    "@hugeicons/react": "^1.1.10",
-    "@sentry/nextjs": "^11.25.0",
+    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/react": "^1.1.11",
+    "@sentry/nextjs": "^11.27.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "motion": "^13.2.0",
-    "next": "16.4.6",
+    "next": "16.5.1",
     "openai": "^7.72.0",
     "radix-ui": "^1.8.4",
     "react": "19.3.1",
@@ -43,13 +43,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.1",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5"
