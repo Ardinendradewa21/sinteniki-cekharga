@@ -35,7 +35,7 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 ### C. Data terhapus atau rusak
 1. Jangan menulis apa pun lagi ke tabel yang terdampak.
 2. Soft delete: produk, penawaran, toko, kampanye bisa dipulihkan dengan mengosongkan `deleted_at` (admin punya tombol pulihkan untuk penawaran). `price_observations` tidak pernah dihapus.
-3. Paket gratis Supabase tidak menyediakan backup otomatis. Yang bisa dipakai hanya dump yang dibuat sendiri (belum dijadwalkan, lihat §4) dan snapshot 4 Desember 2026 di folder `cekharga-penyelamatan-data-2026-12-05` (komputer PO, di luar Git), yang dimuat `scripts/ops/seed-dari-snapshot.ts`. Skrip itu meng-upsert, jadi menimpa perubahan sesudah snapshot. Jalankan hanya atas persetujuan PO.
+3. Paket gratis Supabase tidak menyediakan backup otomatis. Cadangan dibuat sendiri dengan `scripts/cadangkan-data.mjs` (cara pakai dan pemulihan di bagian F). Memulihkan data ke produksi hanya atas persetujuan PO.
 
 ### D. Kunci bocor
 1. Secret key Supabase: Dashboard > Settings > API Keys, buat secret key **baru**, pasang di env Vercel (`SUPABASE_SECRET_KEY`) dan `.env.local`, redeploy, pastikan situs sehat, baru hapus kunci lama. Penghapusan tidak bisa dibatalkan. Bila `ADS_EVENT_SECRET` atau `AI_QUOTA_SECRET` kosong, kunci ini juga cadangannya, jadi hitungan dedupe dan kuota hari itu ikut berganti.
@@ -47,6 +47,27 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 ### E. Kredit OpenRouter habis
 Tanya AI menampilkan galat dan formulir tanpa AI tetap jalan. Cek sisa kredit dan batas kunci di dashboard OpenRouter, isi ulang, tidak perlu redeploy.
 
+### F. Cadangan dan pemulihan penuh
+Membuat cadangan (hanya membaca produksi, sekitar 15 detik), dari folder repo:
+
+```bash
+export PG_BIN=C:/laragon/bin/postgresql/postgresql/bin
+node --env-file=.env.local scripts/cadangkan-data.mjs C:/laragon/www/cekharga-cadangan --uji-pulih
+```
+
+- Hasil: `database/<waktu>.dump` (30 terakhir disimpan), jumlah baris per tabel di `.json`, dan `storage/<bucket>/` (hanya berkas baru yang diunduh, tidak pernah dihapus).
+- `--uji-pulih` memulihkan dump ke Postgres sementara di komputer itu dan membandingkan jumlah baris. Keluaran `uji pulih: lulus` dan kode keluar 0 berarti cadangan bisa dipakai.
+- Cadangan memuat email staf dan kontak pengiklan. Jangan ditaruh di repo atau artifact GitHub (repo ini publik).
+- Tidak ikut: akun login (skema `auth`), Vault, dan jadwal pg_cron.
+
+Memulihkan ke proyek Supabase baru. Urutan ini belum pernah dijalankan di Supabase; yang sudah diuji hanya pemulihan dump ke Postgres lokal (22 Desember 2026):
+1. Buat proyek kosong. Jangan memulihkan ke proyek produksi yang masih berisi data.
+2. Buat ulang akun staf dengan id yang sama seperti `admin_users.user_id` di cadangan. Tanpa itu foreign key ke `auth.users` ditolak.
+3. Ubah dump menjadi SQL tanpa penanda internal Supabase, lalu jalankan: `pg_restore --no-owner -f - <dump> | grep -vE 'pg_attver|FOR ROLE supabase_admin' | psql <url proyek baru>`. Tanpa saringan itu pemulihan gagal di tabel `photo_jobs`.
+4. Buat tiga bucket (`product-images` dan `ad-creatives` publik, `ad-contracts` privat), lalu unggah isi folder `storage/` dengan nama yang sama.
+5. `product_assets.src` dan `creatives.image_url` memuat alamat proyek lama. Ganti bagian host-nya ke proyek baru.
+6. Pasang ulang job pg_cron dan isi Vault (migrasi `20261205100000`, SOP-DEPLOY-VERCEL §5), ganti env Vercel, lalu redeploy.
+
 ## 3. Setelah gangguan
 - Tutup issue `insiden` dengan catatan: mulai, pulih, penyebab, dampak, tindakan.
 - Bila penyebabnya di kode, tambahkan tes yang menangkapnya.
@@ -54,4 +75,4 @@ Tanya AI menampilkan galat dan formulir tanpa AI tetap jalan. Cek sisa kredit da
 
 ## 4. Belum tersedia (lihat `AUDIT-FULLSTACK-2026-12.md`)
 - Alert email Sentry (pelacakan galatnya sudah berjalan sejak 4 Desember 2026).
-- Dump database berkala ke luar Supabase dan uji restore. Dump database tidak memuat berkas Storage, jadi foto perlu disalin terpisah.
+- Jadwal otomatis untuk cadangan. Skripnya sudah ada dan uji pulihnya lulus (22 Desember 2026), tetapi masih dijalankan manual.
