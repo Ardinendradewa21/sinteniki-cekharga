@@ -15,6 +15,7 @@ import { RESULT_LIMITS, toResultView } from "@/lib/assistant/results";
 import { guardPriceFocus, guardRequirements, mergeBudget, mergeHints, readHints } from "@/lib/assistant/hints";
 import {
   brandChipRequest,
+  cardQuestion,
   cheaperBudget,
   cheaperRequest,
   compareRequest,
@@ -158,9 +159,13 @@ export async function sendChatMessage(
     lama menjadi dasar, lalu kode menerapkan isi pesannya seperti biasa.
   */
   const shownCount = (prev.result?.matches?.length ?? 0) + (prev.result?.staleMatches?.length ?? 0) + (prev.result?.overBudget?.length ?? 0);
+  // Pertanyaan tentang kartu yang sedang tampil dibaca kode: model pemahaman
+  // tidak melihat kartunya, jadi tidak bisa menjawabnya sendiri.
+  const asked = hasResult ? cardQuestion(text, shownCount) : null;
   const codeReadable =
     hasResult &&
-    (hints.budgetKind !== null ||
+    (asked !== null ||
+      hints.budgetKind !== null ||
       cheaperRequest(text) ||
       brandChipRequest(text) !== null ||
       compareRequest(text, shownCount) !== null ||
@@ -213,27 +218,44 @@ export async function sendChatMessage(
     : merged;
   // "Yang lebih murah" juga dihitung kode dari budget SEBELUMNYA, bukan dari
   // tebakan model atas giliran ini.
-  const collected = cheaperRequest(text) ? { ...withBrand, ...cheaperBudget(prev.collected) } : withBrand;
+  const changed = cheaperRequest(text) ? { ...withBrand, ...cheaperBudget(prev.collected) } : withBrand;
+  // "Yang nomor 2 ada NFC?" bertanya, bukan menambah syarat: kebutuhan tetap.
+  const collected = asked ? prev.collected : changed;
   const userTurns = withUser.filter((message) => message.role === "user").length;
   // Produk dikenali dari kalimat pengguna, lalu dari nama yang ditangkap model
   // (salah ketik ringan). Keduanya dicocokkan ke katalog terbit oleh kode.
+  const catalogSlugs = new Set(catalog.products.map((product) => product.slug));
+  const askedSlugs =
+    asked?.kind === "produk"
+      ? numberCandidates(prev.result!)
+          .filter(({ number }) => asked.numbers.includes(number))
+          .map(({ candidate }) => candidate.slug)
+          // `result` datang dari browser: hanya slug yang benar terbit dipakai.
+          .filter((slug) => catalogSlugs.has(slug))
+      : [];
   const mentioned = [
     ...new Set([
+      ...askedSlugs,
       ...findProductMentions(text, catalog.products),
       ...findProductMentions(turn.namedProducts.join(" | "), catalog.products),
     ]),
   ].slice(0, 3);
   const catalogNames = catalogNameList(catalog.products);
 
-  const action = decideTurn({
-    intent: turn.intent,
-    mentions: mentioned.length,
-    namedProducts: turn.namedProducts.length,
-    collected,
-    hasResult,
-    userTurns,
-    modelEnough: turn.enough,
-  });
+  const action =
+    askedSlugs.length > 0
+      ? "product"
+      : asked?.kind === "urutan"
+        ? "search"
+        : decideTurn({
+            intent: turn.intent,
+            mentions: mentioned.length,
+            namedProducts: turn.namedProducts.length,
+            collected,
+            hasResult,
+            userTurns,
+            modelEnough: turn.enough,
+          });
 
   /** Balasan asisten baru + lampiran; hasil lama tetap di tempatnya. */
   const reply = (content: string, extra: Partial<ChatState> = {}): ChatState => ({

@@ -445,6 +445,8 @@ test("nama produk di pesan dikenali dari katalog, bukan ditebak model", () => {
   assert.deepEqual(find("xiaomi 15t bagus ga"), ["xiaomi-15t"]);
   assert.deepEqual(find("budget 15 juta ada yang 17 gb?"), [], "angka biasa tidak dianggap model");
   assert.deepEqual(find("galaxy a57 5g"), ["samsung-galaxy-a57"]);
+  assert.deepEqual(find("samsung a57 bagus buat foto malam ga?"), ["samsung-galaxy-a57"], "nama seri Galaxy boleh dilewati");
+  assert.deepEqual(find("xiaomi 17 bagus ga"), [], "Xiaomi punya beberapa seri, jadi tidak ditebak");
   assert.deepEqual(find("bantu cari hp buat ibu"), []);
 });
 
@@ -480,7 +482,7 @@ test("balasan: pembuka templat dibuang, sisa kalimat utuh", () => {
 });
 
 import { checkReply, readAmounts } from "@/lib/assistant/reply-validator";
-import { compareRequest } from "@/lib/assistant/dialog-policy";
+import { cardQuestion, compareRequest } from "@/lib/assistant/dialog-policy";
 import { numberCandidates } from "@/lib/assistant/result-numbering";
 
 test("validator: produk dan harga hanya dari hasil, tanpa superlatif", () => {
@@ -531,6 +533,21 @@ test("permintaan bandingkan dibaca kode", () => {
   assert.deepEqual(compareRequest("bedanya nomor 1 sama 2 apa?", 5), [1, 2]);
   assert.equal(compareRequest("bandingkan 1 dan 9", 5), null, "nomor di luar hasil diabaikan");
   assert.equal(compareRequest("yang nomor 2 kenapa?", 5), null);
+});
+
+test("pertanyaan tentang kartu yang tampil dibaca kode, bukan diserahkan ke model", () => {
+  assert.deepEqual(cardQuestion("yang nomor 2 ada NFC nggak?", 5), { kind: "produk", numbers: [2] });
+  assert.deepEqual(cardQuestion("#3 tahan air ga", 5), { kind: "produk", numbers: [3] });
+  assert.deepEqual(cardQuestion("bedanya nomor 1 sama 3 apa?", 5), { kind: "produk", numbers: [1, 3] });
+  assert.deepEqual(cardQuestion("Bandingkan #1 dan #2", 5), { kind: "produk", numbers: [1, 2] });
+  assert.deepEqual(cardQuestion("kenapa nomor 1 di atas nomor 2?", 5), { kind: "urutan" });
+  assert.deepEqual(cardQuestion("kalau harus pilih satu, kamu saranin yang mana dan kenapa?", 5), { kind: "urutan" });
+  // Bukan pertanyaan tentang kartu: alur biasa.
+  assert.equal(cardQuestion("cari yang mirip nomor 2 tapi lebih murah", 5), null);
+  assert.equal(cardQuestion("naikin ke 5 juta", 5), null);
+  assert.equal(cardQuestion("yang baterainya besar", 5), null);
+  assert.equal(cardQuestion("nomor 9 gimana?", 5), null, "nomor di luar kartu diabaikan");
+  assert.equal(cardQuestion("nomor 2 ada NFC?", 0), null, "belum ada kartu");
 });
 
 test("nomor kandidat berurutan lintas grup", () => {
