@@ -508,6 +508,23 @@ test("validator: angka bertitik tanpa Rp bukan harga", () => {
   assert.deepEqual(readAmounts("Rp1.849.000 atau 2 juta"), [1_849_000, 2_000_000]);
 });
 
+test("validator: jumlah pilihan mengikuti hasil, bukan hitungan model (produksi 22 Des 2026)", () => {
+  const base = { allowedNames: ["Redmi 17"], catalogNames: ["Redmi 17"], allowedAmounts: [], counts: { shown: 5, totals: [8, 1, 42, 30] } };
+  const wrong = checkReply({ ...base, reply: "Ada 6 pilihan yang tercatat masuk budget." });
+  assert.deepEqual(wrong, { ok: false, problems: ["jumlah kandidat keliru: 6, yang memenuhi syarat 8"] });
+  assert.equal(checkReply({ ...base, reply: "Untuk foto, ada enam kandidat." }).ok, false);
+  for (const reply of [
+    "Ada 8 pilihan yang masuk budget.",
+    "Ada delapan pilihan.",
+    "Ada 5 pilihan di bawah.",
+    "Ada 2 pilihan yang menonjol.",
+    "Ada 42 HP di luar budget.",
+    "Redmi 17 pilihan yang pas kalau baterai lebih utama.",
+  ]) {
+    assert.deepEqual(checkReply({ ...base, reply }), { ok: true }, reply);
+  }
+});
+
 test("permintaan bandingkan dibaca kode", () => {
   assert.deepEqual(compareRequest("bandingkan 1 dan 3 dong", 5), [1, 3]);
   assert.deepEqual(compareRequest("#2 vs #4", 5), [2, 4]);

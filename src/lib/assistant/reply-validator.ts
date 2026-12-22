@@ -10,6 +10,9 @@
  *    dengan harga kandidat, selisih budget kandidat, atau budget pengguna.
  *    Toleransi 50 ribu untuk pembulatan "2,9 juta".
  * 3. Tanpa klaim "terbaik", "termurah", atau "paling bagus" (PRD §3).
+ * 4. "Ada N pilihan" tidak boleh melebihi yang tampil kecuali N memang jumlah
+ *    yang tercatat. Model pernah menghitung kartu harga lama sebagai pilihan
+ *    yang cocok: "ada 6" di atas judul "5 dari 8" (22 Desember 2026).
  *
  * Balasan yang gagal tidak dikirim; pemanggil memakai balasan cadangan yang
  * tidak menyebut produk.
@@ -23,6 +26,8 @@ type ReplyCheckInput = {
   catalogNames: readonly string[];
   /** Angka Rupiah yang boleh disebut. */
   allowedAmounts: readonly number[];
+  /** `shown`: kartu yang tampil di grup utama. `totals`: jumlah per grup, yang pertama jumlah yang cocok. */
+  counts?: { shown: number; totals: readonly number[] };
 };
 
 type ReplyCheck = { ok: true } | { ok: false; problems: string[] };
@@ -56,7 +61,15 @@ export function readAmounts(text: string): number[] {
   return out;
 }
 
-export function checkReply({ reply, allowedNames, catalogNames, allowedAmounts }: ReplyCheckInput): ReplyCheck {
+const COUNT_WORDS: Record<string, number> = { empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10 };
+
+/** Jumlah di "ada N pilihan". Kata "ada" wajib: "Redmi 17 pilihan tepat" bukan jumlah. */
+function readCounts(text: string): number[] {
+  const pattern = /\bada\s+(\d+|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s+(?:pilihan|kandidat|opsi|hp|produk|model)\b/g;
+  return [...text.matchAll(pattern)].map((match) => COUNT_WORDS[match[1]!] ?? Number(match[1]));
+}
+
+export function checkReply({ reply, allowedNames, catalogNames, allowedAmounts, counts }: ReplyCheckInput): ReplyCheck {
   const text = normalize(reply);
   const problems: string[] = [];
 
@@ -78,6 +91,14 @@ export function checkReply({ reply, allowedNames, catalogNames, allowedAmounts }
   }
 
   if (FORBIDDEN.test(reply)) problems.push("klaim superlatif");
+
+  if (counts) {
+    for (const count of readCounts(text)) {
+      if (count > counts.shown && !counts.totals.includes(count)) {
+        problems.push(`jumlah kandidat keliru: ${count}, yang memenuhi syarat ${counts.totals[0]}`);
+      }
+    }
+  }
 
   return problems.length === 0 ? { ok: true } : { ok: false, problems };
 }
