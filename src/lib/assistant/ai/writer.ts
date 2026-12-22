@@ -317,7 +317,11 @@ export async function writeResultReply({
       // mahal Rp300 ribu dari #2") adalah fakta turunan yang benar.
       ...derivedDifferences(numbered, collected.budgetIdr),
     ].filter((value): value is number => value !== null);
-    const check = (text: string) => checkReply({ reply: text, allowedNames, catalogNames, allowedAmounts });
+    const counts = {
+      shown: view.matches.length || numbered.length,
+      totals: [view.totals.matches, view.totals.staleMatches, view.totals.overBudget, view.totals.exclusions],
+    };
+    const check = (text: string) => checkReply({ reply: text, allowedNames, catalogNames, allowedAmounts, counts });
     const verify = (text: string) => check(text).ok;
 
     const output = await writeChecked(
