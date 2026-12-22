@@ -80,6 +80,18 @@ function onHost(value: string | undefined | null, host: string): string | null {
   return normalized && new URL(normalized).hostname === host ? normalized : null;
 }
 
+/**
+ * Daftar resmi terbaca tetapi tidak satu pun modelnya berharga. Terjadi 22
+ * Desember 2026: vivo dan iQOO mengosongkan semua harga di API-nya, dan 30
+ * penawaran tercatat "varian hilang" sementara dasbor menandai pemeriksaannya
+ * berhasil. Itu gangguan sumber, bukan varian yang hilang satu per satu.
+ */
+export function lineupHasNoPrices(lineup: readonly LineupItem[]): boolean {
+  return lineup.every(
+    (item) => item.prices.length === 0 && item.storageOnlyPrices.length === 0 && item.unassignedPrices.length === 0
+  );
+}
+
 export function planPriceRefresh({
   lineup,
   offers,
