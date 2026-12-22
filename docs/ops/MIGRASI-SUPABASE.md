@@ -25,7 +25,7 @@ sendiri; worker per menit lewat pg_cron; foto yang tidak punya URL gambar asli m
 | SB-05 auth | Selesai | `@supabase/ssr`, cookie httpOnly, `getUser()` di DAL, `getClaims()` di proxy. Satu akun admin sudah dibuat PO (5 Des 2026); akun staf lain dibuat dengan `scripts/create-admin.mjs`. |
 | SB-06 storage | Selesai | 3 bucket (`20261205090100`). |
 | SB-07 worker | Selesai | `20261205100000`: job `cekharga-import-worker` tiap menit. 7 Des 2026: `IMPORT_WORKER_SECRET` di Vercel disamakan dengan `.env.local`, Vault `cekharga_worker_url` dan `cekharga_worker_secret` diisi, dan `net._http_response` mencatat 200. Mengganti nilainya: SOP-DEPLOY-VERCEL §5. |
-| SB-08 data | Sebagian | Lihat bawah. |
+| SB-08 data | Selesai | Server InsForge ditutup; data diselamatkan dari cache, CSV impor, dan sumber asli (22 Des 2026). Yang tidak bisa kembali dicatat di bawah. |
 | SB-09 dokumen | Selesai | `AGENTS.md`, `CLAUDE.md`, README, runbook, SOP, audit, dan komentar kode. Laporan QA, backlog, dan catatan kejadian lama yang menyebut InsForge dibiarkan sebagai riwayat. |
 | SB-10 produksi | Selesai | Preview lalu produksi 7 Des 2026: CI lulus, 9 alamat publik 200, smoke publik dan keamanan 17/17. Login admin, dasbor, dan Pusat Impor lulus smoke GitHub di produksi setelah akun QA dibuat (19 lulus, 2 dilewati). |
 
@@ -37,20 +37,47 @@ Next 4 Des 2026 22.32 WIB, disimpan di `C:\laragon\www\cekharga-penyelamatan-dat
   (`store_id` dipetakan lewat slug), 242 harga terakhir, 242 pemeriksaan berhasil terakhir,
   3 ringkasan ulasan, 6 redirect slug, 5 ilustrasi generik, 144 foto (diunduh ulang dari URL gambar
   asli lewat `reprocessAssetPhoto`, 0 gagal).
-- Belum ada: 585 foto yang hanya menyimpan URL halaman. Barisnya beserta kunci storage InsForge
-  tercatat di `foto-menunggu-insforge.json` (folder penyelamatan). 56 dari 81 produk sementara tanpa
-  foto (tampil ilustrasi generik).
+- 585 foto hanya menyimpan URL halaman. Barisnya beserta kunci storage InsForge tercatat di
+  `foto-menunggu-insforge.json` (folder penyelamatan). 14 Des 2026 (persetujuan PO): 61 di antaranya
+  dipulihkan dari cache optimasi gambar Next yang ikut diselamatkan (`images-main`, `images-rv03`)
+  lewat `scripts/ops/pulihkan-foto-dari-cache.ts`. Akibatnya 56 produk yang sebelumnya tanpa foto
+  kini punya minimal satu foto, dan sampul Opal White Xiaomi 17T kembali. Foto itu berukuran asli
+  (kebanyakan 160x212 dari GSMArena), hanya dikodekan ulang, dan id barisnya sama dengan data lama.
+  Daftarnya ada di `foto-dipulihkan-dari-cache.json`. Foto ini kemudian
+  diganti berkas aslinya pada 22 Des 2026 (lihat di bawah).
 - Tidak ada di snapshot: riwayat harga sebelum harga terakhir, data iklan (advertiser, PKS, IO,
-  materi, event), `admin_users`, `compare_pairs`, riwayat impor/job. Diambil dari InsForge bila
-  pulih. Ulasan YouTube juga tidak ada di snapshot, tetapi sudah terisi ulang dari sinkronisasi
+  materi, event), `admin_users`, riwayat impor/job, dan produk draft. Cache data
+  4 Des 2026 menunjukkan `compare_pairs` kosong, tidak ada materi iklan yang tayang, dan pengaturan
+  iklan (ID AdSense, kontak sales, PPN, ads.txt) masih kosong. Slot iklan di Supabase sama dengan
+  cache itu. Jadi data iklan yang hilang hanya kampanye uji internal (house ad Rp0). Ulasan YouTube juga tidak ada di snapshot, tetapi sudah terisi ulang dari sinkronisasi
   harian (11 Des 2026: 336 video, 364 kandidat).
 - Temuan data lama yang ikut terbawa (bukan akibat migrasi): `qa:sql` SQL-04 (2 penawaran Shopee
   ber-`http://`; diperbaiki 7 Des 2026, formulir admin dan impor kini menyimpan https) dan SQL-12
   (115 penawaran belum diperiksa ulang > 7 hari per 7 Des 2026).
 
-**Bila InsForge pulih:** salin foto dari `foto-menunggu-insforge.json` (unduh objek InsForge per
-`insforgeKey`, unggah ke bucket `product-images`, upsert barisnya), lalu tabel yang belum ada di
-atas. Jangan menimpa data yang sudah diubah di Supabase setelah pindah.
+**Penyelamatan akhir (22 Des 2026).** PO memutuskan tidak menunggu InsForge karena servernya ditutup.
+Semua skrip di bawah idempoten, bawaannya dry-run, dan membaca folder penyelamatan.
+
+| Data | Hasil | Cara |
+|---|---|---|
+| Riwayat harga | 1.864 titik harga dan 1.864 pemeriksaan (11 Sep sampai 3 Des 2026) | `scripts/ops/pulihkan-riwayat-harga-dari-cache.ts`; harga terkini tidak berubah |
+| Foto produk | 585 foto: 518 ditambahkan, 57 foto hasil cache diganti berkas asli, 10 tanpa URL asli | `scripts/ops/pulihkan-foto-dari-url-asli.ts`; URL asli dibuktikan lewat hash kunci storage lama, jadi produk dan warna tidak bisa tertukar |
+| Produk draft | 35 produk, 109 varian, 20 penawaran, 21 titik harga, dan 10 foto | `scripts/ops/pulihkan-draf-dari-snapshot.ts` dari snapshot September sampai November; semuanya draft, tidak tampil di situs |
+| Pengecualian model | 13 dari 19 kunci | skrip yang sama; bersumber dari `data/backups/2026-10-08-kurasi-katalog.json` dan migrasi `20261008120000` |
+| Harga di CSV impor | Tidak ditambah | dibandingkan dengan riwayat; hampir semuanya sudah tercatat, sisanya baris tanpa penawaran di katalog atau harga yang berbeda dari riwayat |
+
+Setelah pemulihan: semua berkas foto di storage menjawab 200, tidak ada berkas yatim, dan tidak ada `src`
+yang menunjuk InsForge. Salinan CSV impor ada di `csv-impor/` pada folder penyelamatan.
+
+**Tidak bisa dipulihkan:**
+
+- 10 foto lama yang URL aslinya tidak ditemukan. 4 di antaranya tetap tampil dari versi cache (Reno15
+  Pro Max, Galaxy S26 FE, Galaxy S25 Ultra, Redmi 17), dan 6 foto tambahan hilang (vivo X300 Ultra 2,
+  vivo Y21d, vivo Y05, Moto G67 Power, Galaxy A17 Light Blue). Semua produk terbit tetap berfoto.
+- 3 foto draft (vivo Y19s Pro, vivo Y29, vivo Y03t).
+- 6 kunci pengecualian model yang tidak tertulis di repo. Bila model yang tidak dijual di Indonesia
+  muncul lagi dari Tarik otomatis, catat ulang sesuai SOP-IMPOR-DATA §7.1.
+- Kampanye iklan uji internal, akun staf lama, dan riwayat impor/job.
 
 ---
 
