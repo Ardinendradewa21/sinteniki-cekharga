@@ -48,7 +48,13 @@ Peringatan otomatis: workflow `Uptime produksi` (`.github/workflows/uptime.yml`)
 Tanya AI menampilkan galat dan formulir tanpa AI tetap jalan. Cek sisa kredit dan batas kunci di dashboard OpenRouter, isi ulang, tidak perlu redeploy.
 
 ### F. Cadangan dan pemulihan penuh
-Membuat cadangan (hanya membaca produksi, sekitar 15 detik), dari folder repo:
+Cadangan dibuat otomatis setiap hari pukul 12.00 oleh Task Scheduler di laptop PO (tugas "CekHarga cadangan harian", sejak 22 Desember 2026), lengkap dengan uji pulih. Bila laptop mati pada jam itu, tugas menyusul setelah laptop menyala dan PO masuk ke Windows.
+
+- Hasil tiap jalan ada di `C:/laragon/www/cekharga-cadangan/log.txt`. Bila tiga percobaan gagal, berkas `CADANGAN CEKHARGA GAGAL.txt` muncul di Desktop dan hilang saat cadangan berikutnya berhasil.
+- Jadwal memakai salinan skrip di `C:/laragon/www/cekharga-cadangan/alat`. Setelah `scripts/cadangkan-data.mjs` berubah, pasang ulang dengan perintah di awal `scripts/ops/jadwal-cadangan.ps1`.
+- Cadangan berada di satu laptop. Bila laptop rusak atau hilang, cadangan ikut hilang, jadi salin foldernya berkala ke drive lain.
+
+Membuat cadangan manual, misalnya sebelum migrasi (hanya membaca produksi, sekitar 15 detik), dari folder repo:
 
 ```bash
 export PG_BIN=C:/laragon/bin/postgresql/postgresql/bin
@@ -75,4 +81,4 @@ Memulihkan ke proyek Supabase baru. Urutan ini belum pernah dijalankan di Supaba
 
 ## 4. Belum tersedia (lihat `AUDIT-FULLSTACK-2026-12.md`)
 - Alert email Sentry (pelacakan galatnya sudah berjalan sejak 4 Desember 2026).
-- Jadwal otomatis untuk cadangan. Skripnya sudah ada dan uji pulihnya lulus (22 Desember 2026), tetapi masih dijalankan manual.
+- Salinan cadangan di luar laptop PO. Jadwal harian sudah berjalan (bagian F), tetapi hasilnya hanya ada di satu komputer.
