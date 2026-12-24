@@ -40,6 +40,39 @@ export function compareRequest(text: string, available: number): [number, number
   return unique.length >= 2 ? [unique[0]!, unique[1]!] : null;
 }
 
+/** Pesan yang menyebut nomor kartu, tetapi meminta pencarian baru ("yang mirip #2 tapi lebih murah"). */
+const NEW_SEARCH = /\b(mirip|kayak|kaya|seperti|sejenis|selain|cari\w*|lebih (murah|mahal))\b/;
+/** Pertanyaan soal urutan atau pilihan, dijawab dari dasar urutan kartu. */
+const RANKING = /\b(kenapa|mengapa|kok|alasan\w*|urutan\w*|di ?atas|di ?bawah)\b/;
+const PICK_ONE = /\b(pilih (satu|salah satu|yang mana|mana)|(mending|bagusan|saranin|sarankan|rekomen\w*) (yang )?mana|yang mana (yang )?(kamu|lo|lu)?\s?(saranin|sarankan|rekomendasikan|pilih))\b/;
+
+export type CardQuestion = { kind: "urutan" } | { kind: "produk"; numbers: number[] };
+
+/**
+ * Pertanyaan tentang kartu yang SEDANG tampil ("yang nomor 2 ada NFC?",
+ * "kenapa #1 di atas #2?", "kalau pilih satu yang mana?"). Dibaca kode, karena
+ * model pemahaman tidak melihat kartunya: uji produksi 22 Desember 2026
+ * menjawab "aku belum punya detail kandidat nomor 1 dan 2", dan menyebut NFC
+ * "belum tercatat" padahal katalog mencatatnya.
+ *
+ * - `produk`: dijawab dari fakta lengkap produk di kartu bernomor itu.
+ * - `urutan`: dijawab penulis hasil, yang menerima dasar urutan kartu.
+ * - `null`: bukan pertanyaan tentang kartu; alur biasa.
+ */
+export function cardQuestion(text: string, available: number): CardQuestion | null {
+  if (available === 0) return null;
+  const t = text.toLowerCase();
+  if (NEW_SEARCH.test(t)) return null;
+  const explicit = [...t.matchAll(/(?:#\s?|\b(?:nomor|nomer|no\.?|kartu|ke-?)\s?)(\d{1,2})\b(?!\s*(?:juta|jt|ribu|rb|gb|tb))/g)].map((match) =>
+    Number(match[1])
+  );
+  const numbers = [...new Set([...explicit, ...(compareRequest(text, available) ?? [])])]
+    .filter((n) => n >= 1 && n <= available)
+    .slice(0, 3);
+  if (numbers.length === 0) return PICK_ONE.test(t) ? { kind: "urutan" } : null;
+  return RANKING.test(t) ? { kind: "urutan" } : { kind: "produk", numbers };
+}
+
 /**
  * Fokus untuk model pemahaman: "terbuka" = belum ada hasil, model boleh
  * bertanya SATU hal yang paling membantu (bukan otomatis budget);

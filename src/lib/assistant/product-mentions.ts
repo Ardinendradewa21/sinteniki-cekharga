@@ -32,6 +32,13 @@ const BRAND_ALIASES: Record<string, string[]> = {
   motorola: ["moto"],
 };
 
+/**
+ * Merek dengan satu nama seri yang sering dilewati pengguna: "samsung a57"
+ * berarti "Galaxy A57", "motorola g86 power" berarti "Moto G86 Power". Xiaomi
+ * sengaja tidak ada di sini: "xiaomi 17" bisa Redmi 17 atau Xiaomi 17.
+ */
+const OPTIONAL_LINE: Record<string, string> = { samsung: "galaxy", motorola: "moto" };
+
 export function mentionKey(text: string): string {
   return text
     .toLowerCase()
@@ -91,6 +98,10 @@ export function findProductMentions(text: string, products: readonly Mentionable
 
     const keys = new Set<string>([`${brandKey}${modelKey}`]);
     if (distinctive) keys.add(modelKey);
+    const line = OPTIONAL_LINE[brandKey];
+    if (line && modelKey.startsWith(line) && modelKey.length > line.length) {
+      keys.add(`${brandKey}${modelKey.slice(line.length)}`);
+    }
     for (const alias of BRAND_ALIASES[brandKey] ?? []) {
       // "iPhone 17" untuk Apple "iPhone 17"; "galaxy a57" untuk Samsung "Galaxy A57".
       if (!modelKey.startsWith(alias)) keys.add(`${alias}${modelKey}`);
