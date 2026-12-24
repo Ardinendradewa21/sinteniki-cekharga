@@ -150,6 +150,37 @@ test("budget perkiraan: harga lama tetap tampil dengan kompromi yang jujur", () 
   assert.ok(beta?.tradeOffs.some((tradeOff) => /perlu dicek ulang/.test(tradeOff.text)));
 });
 
+test("budget perkiraan: harga di atas 14 hari tidak disebut masuk budget dan tidak di urutan depan", () => {
+  const data = catalog([
+    { brand: "Alpha", model: "Usang", price: { idr: 2_900_000, ageHours: 15 * 24 } },
+    { brand: "Beta", model: "Lama", price: { idr: 2_900_000, ageHours: 13 * 24 } },
+    { brand: "Gamma", model: "Segar", price: { idr: 2_900_000, ageHours: 2 } },
+    { brand: "Delta", model: "Usang Lewat", price: { idr: 3_600_000, ageHours: 15 * 24 } },
+    { brand: "Epsilon", model: "Usang Mahal", price: { idr: 9_000_000, ageHours: 15 * 24 } },
+  ]);
+  const result = recommendFromCatalog(data, NOW, needs({ budgetIdr: 3_000_000, budgetIsHard: false }));
+  const of = (name: string) => result.matches.find((candidate) => candidate.name === name)!;
+  const says = (name: string, pattern: RegExp) =>
+    [...of(name).reasons, ...of(name).tradeOffs].some((entry) => pattern.test(entry.text));
+  assert.ok(says("Gamma Segar", /, masuk budget/));
+  assert.ok(says("Beta Lama", /, masuk budget/));
+  for (const name of ["Alpha Usang", "Delta Usang Lewat"]) {
+    assert.ok(!says(name, /, masuk budget|kisaran budget|Melewati budget/), name);
+    assert.ok(says(name, /terlalu lama untuk memastikan masuk budgetmu/), name);
+  }
+  assert.deepEqual(names(result.matches).slice(0, 2), ["Gamma Segar", "Beta Lama"]);
+  assert.deepEqual(names(result.overBudget), ["Epsilon Usang Mahal"]);
+});
+
+test("harga lama antarvarian: dipakai catatan terbaru, bukan yang termurah", () => {
+  const data = catalog([{ brand: "Alpha", model: "Dua", price: { idr: 2_000_000, ageHours: 90 * 24 } }]);
+  data.variants.push({ ...data.variants[0]!, id: "p0-v2", storageGb: 512 });
+  data.offers.push({ ...data.offers[0]!, id: "p0-o2", variantId: "p0-v2" });
+  data.priceObservations.push({ ...data.priceObservations[0]!, id: "p0-obs2", offerId: "p0-o2", priceIdr: 3_500_000, observedAt: hoursAgo(5 * 24) });
+  const [candidate] = recommendFromCatalog(data, NOW, needs()).matches;
+  assert.equal(candidate!.price.status === "stale" && candidate!.price.priceIdr, 3_500_000);
+});
+
 test("syarat spesifikasi: tidak terpenuhi dan belum tercatat sama-sama dikecualikan", () => {
   const result = recommendFromCatalog(TRIO, NOW, needs({ requirements: ["nfc"] }));
   assert.deepEqual(names(result.matches), ["Alpha Segar"]);

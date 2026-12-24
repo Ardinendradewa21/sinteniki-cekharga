@@ -100,7 +100,7 @@ test("SITE_URL: hanya https yang valid; tanpa nilai, robots menolak semua crawle
 });
 
 // PB-34 (2026-10-14): harga seri memakai pemeriksaan terbaru; chip kapasitas memuat harga.
-import { resolveVariantPrice, variantPriceNote } from "@/lib/catalog/pricing";
+import { latestRecordedPrice, resolveStartingPrice, resolveVariantPrice, variantPriceNote } from "@/lib/catalog/pricing";
 
 test("harga seri: waktu yang tampil adalah pemeriksaan paling baru, segar maupun lama", () => {
   const offer = (id: string) => ({ id, variantId: "v1", marketplace: id, sellerName: id, url: `https://contoh.id/${id}`, condition: "new" as const, warranty: null, listingStatus: "active" as const, sellerVerified: false, storeId: null });
@@ -123,6 +123,31 @@ test("harga seri: waktu yang tampil adalah pemeriksaan paling baru, segar maupun
     now,
   });
   assert.equal(fresh.status === "available" && fresh.checkedAt, "2026-10-14T09:00:00.000Z");
+});
+
+test("harga terakhir tercatat: putaran pemeriksaan terbaru dulu, baru yang termurah", () => {
+  const record = (id: string, priceIdr: number, observedAt: string) => ({ id, priceIdr, observedAt });
+  const promoLama = record("promo-lama", 3_549_000, "2026-10-27T00:00:00.000Z");
+  const resmi = record("resmi", 4_399_000, "2026-12-20T00:00:00.000Z");
+  const toko = record("toko", 4_299_000, "2026-12-19T06:00:00.000Z");
+  assert.equal(latestRecordedPrice([promoLama, resmi])?.id, "resmi", "promo lama tidak mengalahkan catatan terbaru");
+  assert.equal(latestRecordedPrice([promoLama, resmi, toko])?.id, "toko", "satu putaran: yang termurah");
+  assert.equal(latestRecordedPrice([]), null);
+
+  const variant = (id: string) => ({ id, productId: "p", ramGb: 8, storageGb: 128, region: null });
+  const offer = (id: string, variantId: string) => ({ id, variantId, marketplace: id, sellerName: id, url: `https://contoh.id/${id}`, condition: "new" as const, warranty: null, listingStatus: "active" as const, sellerVerified: false, storeId: null });
+  const starting = resolveStartingPrice({
+    variants: [variant("kecil"), variant("besar")],
+    offers: [offer("a", "kecil"), offer("b", "besar")],
+    observations: [
+      { ...promoLama, offerId: "a", origin: "manual" as const },
+      { ...resmi, offerId: "b", origin: "manual" as const },
+    ],
+    checks: [],
+    now: new Date("2026-12-24T00:00:00.000Z"),
+  });
+  assert.equal(starting.status === "stale" && starting.priceIdr, 4_399_000);
+  assert.equal(starting.referenceVariantId, "besar", "varian acuan ikut berganti");
 });
 
 test("chip kapasitas: harga segar, harga lama berlabel, kosong hanya bila tidak ada catatan", () => {
