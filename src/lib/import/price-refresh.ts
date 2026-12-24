@@ -5,7 +5,7 @@ import { getAdminClient } from "@/lib/backend/supabase";
 import { selectWhereIn } from "@/lib/backend/paged-read";
 import { chunk } from "@/lib/import/batch";
 import { createBatch, queuePlannedItems } from "@/lib/import/batches";
-import { planPriceRefresh, refreshKeyFor, type RefreshOffer } from "@/lib/import/price-refresh-rules";
+import { lineupHasNoPrices, planPriceRefresh, refreshKeyFor, type RefreshOffer } from "@/lib/import/price-refresh-rules";
 import { ScrapeCooldownError } from "@/lib/scrape/cooldown";
 import { fetchLineup, modelKeyFor, officialSourceFor, ScrapeBlockedError } from "@/lib/scrape/sources";
 import { SCRAPE_BRANDS, type LineupItem, type ScrapeBrand } from "@/lib/scrape/types";
@@ -163,6 +163,16 @@ async function prepare(brand: ScrapeBrand, now: Date): Promise<Prepared> {
     const offers = await officialOffers(source.host);
     if (offers.length === 0) return { brand, done: { brand, status: "no-offers" } };
     const lineup = await fetchLineup(brand);
+    if (lineupHasNoPrices(lineup)) {
+      return {
+        brand,
+        done: {
+          brand,
+          status: "source-error",
+          message: `Situs resmi ${source.host} tidak mencantumkan harga untuk satu model pun. Sumber harganya kemungkinan pindah.`,
+        },
+      };
+    }
     return { brand, offers, lineup, fetchedAt: new Date().toISOString(), refreshKey };
   } catch (error) {
     // Tantangan anti-bot tidak ditembus; dicatat dan dicoba lagi besok. Masa

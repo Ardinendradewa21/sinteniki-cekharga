@@ -260,6 +260,7 @@ import {
   isPendingUrlSuggestion,
   MISSING_MODEL_REASON,
   MISSING_VARIANT_REASON,
+  lineupHasNoPrices,
   planPriceRefresh,
   refreshKeyFor,
 } from "@/lib/import/price-refresh-rules";
@@ -315,6 +316,13 @@ test("pemeriksaan harga: hanya memperbarui penawaran yang ada, menyalin suntinga
   assert.equal(plan.rows[0].listing_status, "out-of-stock");
   assert.equal(plan.rows[0].price_idr, "2999000");
   assert.deepEqual(plan.missing, []);
+});
+
+test("pemeriksaan harga: daftar resmi tanpa satu pun harga adalah gangguan sumber", () => {
+  const priced = lineupItem("y29", { prices: [{ ramGb: 8, storageGb: 128, priceIdr: 2_999_000, isPromotion: false }] });
+  assert.equal(lineupHasNoPrices([lineupItem("y29", {}), lineupItem("v40", {})]), true);
+  assert.equal(lineupHasNoPrices([lineupItem("v40", {}), priced]), false, "satu harga saja cukup: diperiksa seperti biasa");
+  assert.equal(lineupHasNoPrices([lineupItem("s26", { storageOnlyPrices: [{ storageGb: 256, priceIdr: 9_999_000, isPromotion: false }] })]), false);
 });
 
 test("pemeriksaan harga: model hilang dan varian hilang dicatat gagal dengan alasan berbeda", () => {
