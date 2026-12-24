@@ -1573,3 +1573,85 @@ test("bookmarklet salin spesifikasi: hanya halaman model www.gsmarena.com", () =
   // URL bookmarklet harus JavaScript yang sah setelah didekode.
   assert.doesNotThrow(() => new Function(decodeURIComponent(SPEC_HELPER_BOOKMARKLET.slice("javascript:".length))));
 });
+
+/* ------------------------------------------ harga toko resmi vivo/iQOO */
+
+import { modelsOfOffers } from "@/lib/scrape/stored-offers";
+import { parseVivoStorePage, readNuxtState, StoreFormatError, vivoStoreUrlFrom } from "@/lib/scrape/vivo-store";
+
+const storeUrl = "https://shop.vivo.com/id/product/2221";
+/** Bentuk halaman toko yang sebenarnya: nilai berulang jadi parameter, larik dan objek diisi lewat penugasan. */
+const storePage = (skus: string, extra = "") =>
+  `<html><script>window.__NUXT__=(function(a,b,c,d){b[0]=c;c.skuId=1;c.skuName="iQOO Z11x (6+128) }(";c.ramName="6GB";c.romName=d;c.salePrice=5699000;c.proPrice=5699000;c.marketable=1;c.stock=0;${skus}return {layout:"default",state:{productDetail:{spuInfo:{spuId:2221,titleName:"iQOO Z11x${extra}",harga:void 0,"x-y":[-1,.5,a],skuList:b}}},path:"\\u002Fid"}}(null,Array(3),{},"128GB"));</script></html>`;
+
+test("toko vivo: tautan toko dari halaman produk resmi harus menunjuk satu produk", () => {
+  const link = (id: string) => `<a href="https://shop.vivo.com/id/product/${id}">Beli</a>`;
+  assert.equal(vivoStoreUrlFrom(link("2221?skuId=8922") + link("2221") + '<a href="https://shop.vivo.com/id">Toko</a>'), storeUrl);
+  assert.equal(vivoStoreUrlFrom(link("2221") + link("2220")), null, "dua produk: tidak ditebak");
+  assert.equal(vivoStoreUrlFrom('<a href="https://shop.vivo.com.evil.id/id/product/1">'), null);
+  assert.equal(vivoStoreUrlFrom("<p>Tanpa tautan</p>"), null);
+});
+
+test("toko vivo: harga per varian dari SKU yang masih dipasarkan", () => {
+  const page = storePage(
+    'b[1]={skuId:2,skuName:"iQOO Z11x",ramName:"6GB",romName:d,salePrice:5799000,proPrice:5799000,marketable:1,stock:4};' +
+      'b[2]={skuId:3,skuName:"iQOO Z11x",ramName:"8GB",romName:"1TB",salePrice:7999000,proPrice:6999000,marketable:1,stock:0};' +
+      'b[3]={skuId:4,skuName:"iQOO Z11x",ramName:"12GB",romName:"256GB",salePrice:5999000,proPrice:5999000,marketable:0,stock:3};' +
+      'b[4]={skuId:5,skuName:"iQOO Z11x",ramName:"4GB",romName:d,salePrice:999999999,proPrice:999999999,marketable:1,stock:0};'
+  );
+  assert.deepEqual(parseVivoStorePage(page, storeUrl).prices, [
+    { ramGb: 6, storageGb: 128, priceIdr: 5_799_000, isPromotion: false, inStock: true },
+    { ramGb: 8, storageGb: 1024, priceIdr: 6_999_000, isPromotion: true, inStock: false },
+  ]);
+});
+
+test("toko vivo: barang rekondisi dan halaman produk lain ditolak", () => {
+  const refurbished = parseVivoStorePage(storePage("", " (Refurbished)"), storeUrl);
+  assert.deepEqual(refurbished.prices, []);
+  assert.equal(refurbished.issues.length, 1);
+  assert.throws(() => parseVivoStorePage(storePage(""), "https://shop.vivo.com/id/product/9"), StoreFormatError);
+});
+
+test("toko vivo: skrip halaman tidak pernah dijalankan", () => {
+  const wrap = (script: string) => `<script>window.__NUXT__=${script}</script>`;
+  for (const script of [
+    "(function(a){return process.exit(1)}(1))",
+    "(function(a){a.x=fetch(\"https://contoh.id\");return a}({}))",
+    "(function(){return (()=>1)()}())",
+    "alert(1)",
+  ]) {
+    assert.throws(() => readNuxtState(wrap(script)), StoreFormatError, script);
+  }
+  readNuxtState(wrap('(function(a){a["__proto__"]={polusi:1};return a}({}))'));
+  assert.equal(({} as Record<string, unknown>).polusi, undefined);
+  assert.throws(() => readNuxtState("<html></html>"), StoreFormatError);
+});
+
+test("toko vivo: hanya model yang penawarannya tersimpan yang dicari harganya", () => {
+  const keyOf = (name: string) => modelKey(name, { brandWords: ["vivo"] });
+  const items = [lineupItem("V70"), lineupItem("y21d", { officialName: "Y21d" }), lineupItem("v9")];
+  const wanted = modelsOfOffers(
+    items,
+    [
+      { url: "https://www.vivo.com/id/products/v70/", modelName: "vivo Lain" },
+      { url: "https://www.vivo.com/id/products/lama", modelName: "vivo Y21d" },
+    ],
+    keyOf
+  );
+  assert.deepEqual([...wanted], ["V70", "y21d"]);
+});
+
+test("pemeriksaan harga: halaman harga yang gagal dibaca tidak dicatat sebagai varian hilang", () => {
+  const plan = planPriceRefresh({
+    source: vivoSource,
+    observedAt: "2026-12-24T00:00:00.000Z",
+    offers: [refreshOffer("o1", "y29", 8, 128), refreshOffer("o2", "v40", 8, 256)],
+    lineup: [
+      lineupItem("y29", { priceUnavailable: true }),
+      lineupItem("v40", { prices: [{ ramGb: 8, storageGb: 256, priceIdr: 5_999_000, isPromotion: false }] }),
+    ],
+  });
+  assert.deepEqual(plan.matchedOfferIds, ["o2"]);
+  assert.deepEqual(plan.missing, []);
+  assert.deepEqual(plan.ambiguous, ["o1"]);
+});

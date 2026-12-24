@@ -12,6 +12,7 @@ import {
   officialSourceFor,
   ScrapeBlockedError,
   ScrapeSourceError,
+  withStorePrices,
 } from "@/lib/scrape/sources";
 import { SCRAPE_BRAND_LABELS, type LineupItem, type PreviewIssue, type ResolveResult } from "@/lib/scrape/types";
 
@@ -19,7 +20,7 @@ import { SCRAPE_BRAND_LABELS, type LineupItem, type PreviewIssue, type ResolveRe
  * Mengambil spesifikasi GSMArena untuk satu model dari daftar resmi dan
  * menyusun pratinjaunya (pasangan harga–varian, temuan, status di katalog).
  *
- * `lineup` SELALU berasal dari sesi yang disimpan server, bukan dari browser,
+ * `listed` SELALU berasal dari sesi yang disimpan server, bukan dari browser,
  * sehingga harga resmi tidak bisa diubah sebelum disimpan.
  */
 
@@ -34,16 +35,18 @@ export function friendlyError(error: unknown): { error: string; blocked: boolean
 }
 
 export async function resolveLineupItem(
-  lineup: LineupItem,
+  listed: LineupItem,
   pathOverride?: string,
   /**
    * HTML halaman model yang disalin admin dari browsernya (Salin spesifikasi).
-   * Bila ada, GSMArena tidak dihubungi sama sekali; `lineup.gsmarenaPath`
+   * Bila ada, GSMArena tidak dihubungi sama sekali; `listed.gsmarenaPath`
    * wajib berisi path halaman itu.
    */
   pasted?: { html: string }
 ): Promise<ResolveResult> {
   try {
+    // Model baru belum dicari harganya di toko saat daftarnya diambil.
+    const lineup = await withStorePrices(listed);
     // Daftar dari GSMArena sudah membawa halamannya; tidak perlu dicocokkan.
     const found = lineup.gsmarenaPath
       ? { chosen: { name: lineup.officialName, path: lineup.gsmarenaPath }, alternatives: [] }

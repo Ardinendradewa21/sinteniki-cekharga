@@ -29,8 +29,10 @@ import {
 } from "@/lib/scrape/retry-rules";
 import { assertNoCooldown, rememberBlock } from "@/lib/scrape/cooldown";
 import { OFFICIAL_SELLERS } from "@/lib/scrape/official-sellers";
+import { modelsOfOffers, type StoredOffer } from "@/lib/scrape/stored-offers";
 import { lineupFromSitemap, MOTOROLA_SITEMAP_LINEUP, type SitemapLineupConfig } from "@/lib/scrape/sitemap-lineup";
 import { SCRAPE_BRAND_LABELS, type LineupItem, type ScrapeBrand } from "@/lib/scrape/types";
+import { parseVivoStorePage, StoreFormatError, type StorePrices, VIVO_STORE_HOST, vivoStoreUrlFrom } from "@/lib/scrape/vivo-store";
 
 /**
  * Pengambilan data untuk fitur tarik data otomatis.
@@ -65,6 +67,8 @@ const MIN_INTERVAL_MS: Record<string, number> = {
   "www.motorola.com": 1_000,
   "www.vivo.com": 1_000,
   "www.iqoo.com": 1_000,
+  // Dipakai bersama vivo dan iQOO, jadi antreannya satu.
+  [VIVO_STORE_HOST]: 1_000,
   "www.oppo.com": 1_000,
   "opsg-gateway-sg.oppo.com": 1_000,
   "searchapi.samsung.com": 1_000,
@@ -195,6 +199,8 @@ type BrandConfig = {
     marketplace: string;
     sellerName: string;
     fetchProducts: () => Promise<OfficialProductRaw[]>;
+    /** Harga satu model dari toko resmi, untuk model yang di daftar produknya tidak berharga. */
+    fetchStorePrices?: (officialUrl: string) => Promise<StorePrices>;
   } | null;
 };
 
@@ -237,6 +243,22 @@ function vivoPlatform(host: string, categories: number[], label: string) {
     }
     return products;
   };
+}
+
+/**
+ * Harga satu model vivo/iQOO dari toko resmi: dua permintaan, halaman produk
+ * resmi (untuk tautan tokonya) lalu halaman tokonya.
+ */
+async function fetchVivoStorePrices(officialUrl: string): Promise<StorePrices> {
+  const storeUrl = vivoStoreUrlFrom(await politeFetch(new URL(officialUrl)));
+  if (!storeUrl) return { prices: [], issues: ["Halaman resmi tidak menautkan model ini ke toko resmi; harganya tidak tersedia."] };
+  const html = await politeFetch(new URL(storeUrl));
+  try {
+    return parseVivoStorePage(html, storeUrl);
+  } catch (error) {
+    if (error instanceof StoreFormatError) throw new ScrapeSourceError(error.message);
+    throw error;
+  }
 }
 
 async function fetchOppo(): Promise<OfficialProductRaw[]> {
@@ -355,6 +377,7 @@ const BRANDS: Record<ScrapeBrand, BrandConfig> = {
       ...OFFICIAL_SELLERS.vivo,
       // ID seri dari tab www.vivo.com/id/products: X, V, T, Y, S, Z.
       fetchProducts: vivoPlatform("www.vivo.com", [182, 2, 271, 3, 78, 88], "vivo"),
+      fetchStorePrices: fetchVivoStorePrices,
     },
   },
   iqoo: {
@@ -365,6 +388,7 @@ const BRANDS: Record<ScrapeBrand, BrandConfig> = {
     official: {
       ...OFFICIAL_SELLERS.iqoo,
       fetchProducts: vivoPlatform("www.iqoo.com", [-1], "iQOO"),
+      fetchStorePrices: fetchVivoStorePrices,
     },
   },
   oppo: {
@@ -457,14 +481,42 @@ export const GSMARENA_LOOKUP_MAX_PAGES = 5;
  * hasil: dulu tersimpan sebagai sesi "0/0 model" tanpa penjelasan, padahal
  * hampir selalu berarti sumbernya sedang membatasi (13 November 2026).
  */
-export async function fetchLineup(brand: ScrapeBrand): Promise<LineupItem[]> {
+export async function fetchLineup(
+  brand: ScrapeBrand,
+  /**
+   * Penawaran resmi yang sudah tersimpan. Hanya modelnya yang harganya dicari
+   * di toko (vivo, iQOO): daftar vivo memuat 129 model sejak 2017, dan tiap
+   * model butuh dua permintaan.
+   */
+  storedOffers: readonly StoredOffer[] = []
+): Promise<LineupItem[]> {
   const items = await fetchLineupItems(brand);
   if (items.length === 0) {
     throw new ScrapeSourceError(
       `Daftar model ${brand} kosong. Sumbernya kemungkinan sedang membatasi akses atau berubah format; coba lagi nanti.`
     );
   }
-  return items;
+  if (!BRANDS[brand].official?.fetchStorePrices) return items;
+  const wanted = modelsOfOffers(items, storedOffers, modelKeyFor(brand));
+  return Promise.all(items.map((item) => (wanted.has(item.officialId) ? withStorePrices(item) : item)));
+}
+
+/**
+ * Melengkapi satu model dengan harga toko resminya bila daftar produknya tidak
+ * berharga. Gagal di satu model tidak menggugurkan model lain; blokir dan masa
+ * tenang tetap dilempar supaya prosesnya berhenti.
+ */
+export async function withStorePrices(item: LineupItem): Promise<LineupItem> {
+  const fetchStorePrices = BRANDS[item.brand].official?.fetchStorePrices;
+  if (!fetchStorePrices || !item.officialUrl || item.prices.length > 0) return item;
+  try {
+    const { prices, issues } = await fetchStorePrices(item.officialUrl);
+    return { ...item, prices, priceIssues: [...item.priceIssues, ...issues] };
+  } catch (error) {
+    if (!(error instanceof ScrapeSourceError)) throw error;
+    console.error(`[scrape] harga toko ${item.officialName} gagal dibaca:`, error.message);
+    return { ...item, priceUnavailable: true, priceIssues: [...item.priceIssues, `Harga di toko resmi gagal dibaca: ${error.message}`] };
+  }
 }
 
 async function fetchLineupItems(brand: ScrapeBrand): Promise<LineupItem[]> {
