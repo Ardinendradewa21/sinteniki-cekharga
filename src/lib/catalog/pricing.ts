@@ -93,6 +93,27 @@ export function lastSuccessfulCheckAt(
   return successes[0]?.attemptedAt ?? null;
 }
 
+/**
+ * Catatan yang dipakai sebagai "Harga terakhir tercatat" (keputusan PO 24
+ * Desember 2026): dari putaran pemeriksaan TERBARU, bukan yang termurah dari
+ * semua umur. Dulu harga promo berumur tiga bulan mengalahkan catatan pekan
+ * ini hanya karena lebih murah.
+ *
+ * Satu putaran = catatan yang selisihnya dengan catatan terbaru masih dalam
+ * batas freshness, karena penawaran satu produk diperiksa di hari yang sama
+ * tetapi tidak di detik yang sama. Di dalam putaran itu dipakai yang termurah,
+ * dan bila seri, yang paling baru.
+ */
+export function latestRecordedPrice<T extends { priceIdr: number; observedAt: string }>(records: readonly T[]): T | null {
+  const timeOf = (record: T) => new Date(record.observedAt).getTime();
+  const newest = Math.max(...records.map(timeOf));
+  return (
+    records
+      .filter((record) => newest - timeOf(record) <= FRESHNESS_WINDOW_MS)
+      .sort((a, b) => a.priceIdr - b.priceIdr || timeOf(b) - timeOf(a))[0] ?? null
+  );
+}
+
 /** Harga untuk satu varian yang dipilih (halaman detail & perbandingan). */
 export function resolveVariantPrice(input: {
   variantId: string;
@@ -108,7 +129,7 @@ export function resolveVariantPrice(input: {
   );
 
   let best: Extract<PriceResolution, { status: "available" }> | null = null;
-  let fallback: Extract<PriceResolution, { status: "stale" }> | null = null;
+  const recorded: Extract<PriceResolution, { status: "stale" }>[] = [];
 
   for (const offer of candidates) {
     const observation = latestObservation(offer.id, observations);
@@ -137,27 +158,21 @@ export function resolveVariantPrice(input: {
       continue;
     }
 
-    const staleCandidate = {
-      status: "stale" as const,
+    recorded.push({
+      status: "stale",
       priceIdr: observation.priceIdr,
       observedAt: observation.observedAt,
       offerId: offer.id,
       variantId,
-    };
-    if (
-      !fallback ||
-      staleCandidate.priceIdr < fallback.priceIdr ||
-      (staleCandidate.priceIdr === fallback.priceIdr && staleCandidate.observedAt > fallback.observedAt)
-    ) {
-      fallback = staleCandidate;
-    }
+    });
   }
 
-  return best ?? fallback ?? { status: "unavailable" };
+  return best ?? latestRecordedPrice(recorded) ?? { status: "unavailable" };
 }
 
 /**
  * Harga "mulai dari" untuk sebuah produk: terendah lintas varian yang layak.
+ * Tanpa harga segar, dipakai catatan terbaru (`latestRecordedPrice`).
  * Hasilnya selalu membawa `referenceVariantId` supaya UI bisa menyebut varian
  * acuannya dan tidak mencampur basis harga diam-diam (PRD §7 butir 3).
  */
@@ -171,7 +186,7 @@ export function resolveStartingPrice(input: {
   const { variants, offers, observations, checks, now } = input;
 
   let best: StartingPriceResolution | null = null;
-  let fallback: StartingPriceResolution | null = null;
+  const recorded: Extract<StartingPriceResolution, { status: "stale" }>[] = [];
 
   for (const variant of variants) {
     const resolution = resolveVariantPrice({
@@ -187,13 +202,11 @@ export function resolveStartingPrice(input: {
         best = { ...resolution, referenceVariantId: variant.id };
       }
     } else if (resolution.status === "stale") {
-      if (!fallback || resolution.priceIdr < fallback.priceIdr) {
-        fallback = { ...resolution, referenceVariantId: variant.id };
-      }
+      recorded.push({ ...resolution, referenceVariantId: variant.id });
     }
   }
 
-  return best ?? fallback ?? { status: "unavailable" };
+  return best ?? latestRecordedPrice(recorded) ?? { status: "unavailable" };
 }
 
 /**

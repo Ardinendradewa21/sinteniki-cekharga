@@ -5,7 +5,7 @@ import {
   formatVariantLabel,
   variantKey,
 } from "@/lib/catalog/queries";
-import { formatIdr, resolveVariantPrice } from "@/lib/catalog/pricing";
+import { formatIdr, latestRecordedPrice, resolveVariantPrice } from "@/lib/catalog/pricing";
 import type { PriceResolution } from "@/lib/catalog/pricing";
 import type { CatalogDataset, Product, ProductSpecs, Variant } from "@/lib/catalog/schema";
 import { isOfficialWarranty, normalizeWarranty } from "@/lib/catalog/warranty";
@@ -194,7 +194,7 @@ function bestPricedVariant(
   now: Date
 ): { variant: Variant; price: PriceResolution } | null {
   let best: { variant: Variant; price: PriceResolution & { priceIdr: number } } | null = null;
-  let bestStale: { variant: Variant; price: PriceResolution & { priceIdr: number } } | null = null;
+  const recorded: { variant: Variant; price: PriceResolution; priceIdr: number; observedAt: string }[] = [];
   let fallback: { variant: Variant; price: PriceResolution } | null = null;
 
   for (const variant of variants) {
@@ -209,13 +209,13 @@ function bestPricedVariant(
     if (price.status === "available") {
       if (!best || price.priceIdr < best.price.priceIdr) best = { variant, price };
     } else if (price.status === "stale") {
-      if (!bestStale || price.priceIdr < bestStale.price.priceIdr) bestStale = { variant, price };
+      recorded.push({ variant, price, priceIdr: price.priceIdr, observedAt: price.observedAt });
     } else if (!fallback) {
       fallback = { variant, price };
     }
   }
 
-  return best ?? bestStale ?? fallback;
+  return best ?? latestRecordedPrice(recorded) ?? fallback;
 }
 
 /**
@@ -510,10 +510,15 @@ export function recommendFromCatalog(
       }
     }
 
+    // Harga yang lewat `assistantStaleWindowDays` tidak dipakai menilai budget.
+    const outdated = price.status === "stale" && now.getTime() - new Date(price.observedAt).getTime() > staleWindowMs;
     if (price.status === "stale") {
       tradeOffs.push({
         kind: "fact",
-        text: `Harga terakhir tercatat ${formatDay(price.observedAt)} dan perlu dicek ulang di toko`,
+        text:
+          outdated && needs.budgetIdr !== null
+            ? `Harga terakhir tercatat ${formatDay(price.observedAt)}, terlalu lama untuk memastikan masuk budgetmu`
+            : `Harga terakhir tercatat ${formatDay(price.observedAt)} dan perlu dicek ulang di toko`,
         source: null,
       });
     } else if (price.status === "unavailable") {
@@ -608,7 +613,7 @@ export function recommendFromCatalog(
         });
         return;
       }
-      if (price.status === "stale" && now.getTime() - new Date(price.observedAt).getTime() > staleWindowMs) {
+      if (price.status === "stale" && outdated) {
         exclusions.push({
           name,
           reason: `Harga terakhir tercatat ${formatDay(price.observedAt)}, terlalu lama untuk dibandingkan dengan budgetmu.`,
@@ -634,8 +639,14 @@ export function recommendFromCatalog(
         +30% dipindah ke alternatif berlabel "di luar budget". Dulu kelebihan
         harga hanya dicatat, sehingga HP Rp32 juta bersaing dengan budget Rp3
         juta.
+
+        Harga yang lebih lama dari `assistantStaleWindowDays` (keputusan PO 24
+        Desember 2026) dinilai sama dengan harga yang belum diketahui: tidak
+        disebut masuk budget dan skornya turun. Pengecualiannya harga yang jauh
+        di atas budget, yang tetap dipisah sebagai "di luar budget".
       */
-      const fit = softBudgetFit(pending.input.priceIdr, needs.budgetIdr);
+      const recordedFit = softBudgetFit(pending.input.priceIdr, needs.budgetIdr);
+      const fit = outdated && recordedFit.band !== "over" ? softBudgetFit(null, needs.budgetIdr) : recordedFit;
       if (fit.band === "over" && price.status !== "unavailable") {
         overBudget.push({
           candidate: { ...candidate, overBudgetByIdr: price.priceIdr - needs.budgetIdr },
