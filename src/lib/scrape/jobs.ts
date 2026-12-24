@@ -2,10 +2,11 @@ import "server-only";
 
 import type { AdminSession } from "@/lib/auth/dal";
 import { getAdminClient } from "@/lib/backend/supabase";
+import { officialOffers } from "@/lib/import/official-offers";
 import { syncChannel } from "@/lib/reviews/sync";
 import { friendlyError, resolveLineupItem } from "@/lib/scrape/resolve";
 import { createSession, getSession, saveResult } from "@/lib/scrape/sessions";
-import { fetchLineup } from "@/lib/scrape/sources";
+import { fetchLineup, officialSourceFor } from "@/lib/scrape/sources";
 import type { ScrapeBrand } from "@/lib/scrape/types";
 
 /**
@@ -143,7 +144,8 @@ export async function cancelQueuedJobs(sessionId: string, reason: string, status
 
 async function runLineup(job: ScrapeJob): Promise<void> {
   try {
-    const items = await fetchLineup(job.brand);
+    const source = officialSourceFor(job.brand);
+    const items = await fetchLineup(job.brand, source ? await officialOffers(source.host) : []);
     const fetchedAt = new Date().toISOString();
     const sessionId = await createSession(job.brand, items, fetchedAt, actorOf(job));
     if (!sessionId) throw new Error("Daftar model terambil tetapi sesi gagal disimpan.");

@@ -22,7 +22,7 @@ import type { LineupItem } from "@/lib/scrape/types";
  *   - missing: penawaran yang jelas tidak tercantum lagi (dicatat sebagai
  *     pemeriksaan GAGAL, PRD §7 butir 6, supaya harganya tidak tampak segar),
  *   - ambiguous: model masih tercantum tetapi harganya tidak bisa dipasangkan
- *     ke satu varian dengan yakin. Tidak dicatat berhasil maupun gagal.
+ *     ke satu varian dengan yakin, atau halaman harganya gagal dibaca. Tidak dicatat berhasil maupun gagal.
  */
 
 export type RefreshOffer = {
@@ -190,6 +190,10 @@ export function planPriceRefresh({
   for (const { item, modelUrl } of items) {
     const spare = () => unmatched(fallback.get(item) ?? []);
     for (const offer of [...(offersByUrl.get(modelUrl) ?? []), ...(fallback.get(item) ?? [])]) listedOffers.add(offer.offerId);
+
+    if (item.priceUnavailable) {
+      for (const offer of [...atUrl(modelUrl), ...spare()]) ambiguousOffers.add(offer.offerId);
+    }
 
     for (const price of item.prices) {
       const url = onHost(price.url, source.host) ?? modelUrl;

@@ -37,8 +37,8 @@ export function scrapeBrandOf(value: string): ScrapeBrand | null {
 export const BRANDS_WITH_OFFICIAL_PRICES: readonly ScrapeBrand[] = ["vivo", "iqoo", "oppo", "samsung", "xiaomi", "apple", "infinix"];
 
 export const SCRAPE_BRAND_LABELS: Record<ScrapeBrand, string> = {
-  vivo: "vivo (harga dari vivo.com/id)",
-  iqoo: "iQOO (harga dari iqoo.com/id)",
+  vivo: "vivo (harga dari shop.vivo.com/id)",
+  iqoo: "iQOO (harga dari shop.vivo.com/id)",
   oppo: "OPPO (harga dari oppo.com/id)",
   samsung: "Samsung (harga dari samsung.com/id)",
   xiaomi: "Xiaomi (harga dari mi.co.id)",
@@ -74,6 +74,11 @@ export type LineupItem = {
   /** "Harga mulai" tanpa keterangan varian (Infinix); variannya dipilih admin di pratinjau. */
   unassignedPrices: { priceIdr: number; isPromotion: boolean; url?: string }[];
   priceIssues: string[];
+  /**
+   * Halaman harga model ini gagal dibaca hari ini. Penawarannya tidak boleh
+   * dicatat "varian hilang": yang bermasalah sumbernya, bukan penawarannya.
+   */
+  priceUnavailable?: boolean;
   /** Situs resmi juga memuat "... 5G" dengan nama dasar sama (nama ini kemungkinan 4G). */
   siblingHas5g: boolean;
   /** Halaman GSMArena yang sudah pasti (daftar dari GSMArena), tanpa perlu pencocokan nama. */
